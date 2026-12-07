@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import useViewer from './viewerStore';
 import { runTeeth } from '../lib/tasks';
 import { JAWS, jawFiles, toothWidth } from '../core/teeth';
-import { ARCH_ORDER } from '../core/bolton';
+import { ARCH_ORDER, automaticEnds, sameEnds, stepTooth } from '../core/bolton';
 import { add, cross, dot, normalize, scale, sub } from '../core/vec';
 
 export const GUM_COLOR = '#c99b94';
@@ -44,17 +44,24 @@ export function useJawFiles(models) {
 
 const analysisKey = (jaw, setting) => `${jaw}:${!!setting?.flip}`;
 
-/** What is known about one jaw: the analysis, the teeth as they stand, and their widths. */
-export function jawState(jaw, path, found, setting) {
-  if (!path) return { path: null, status: 'none', found: null, teeth: {}, widths: {}, manual: false };
+/**
+ * What is known about one jaw: the analysis, the teeth as they stand, and their widths.
+ * `placed` leaves out an end that is still being dragged (`draft`); `teeth` has it.
+ * `proposed` has, under each tooth's present number, the ends the program found there.
+ */
+export function jawState(jaw, path, found, setting, draft) {
+  if (!path) return { path: null, status: 'none', found: null, placed: {}, teeth: {}, widths: {}, proposed: {}, manual: false };
   // Only an analysis made for this jaw, this way up, counts.
   const entry = found[path]?.key === analysisKey(jaw, setting) ? found[path] : null;
   const result = entry?.status === 'done' ? entry.found : null;
   const manual = !!setting?.points;
-  const teeth = result ? setting?.points || result.teeth : {};
+  const placed = result ? setting?.points || result.teeth : {};
+  const teeth = result && draft?.path === path ? { ...placed, [draft.fdi]: draft.points } : placed;
   const widths = {};
   for (const [fdi, points] of Object.entries(teeth)) widths[fdi] = toothWidth(points, result.up);
-  return { path, status: entry?.status || 'busy', found: result, teeth, widths, manual };
+  const proposed = {};
+  for (const [fdi, points] of Object.entries(placed)) proposed[fdi] = automaticEnds(points, result.teeth);
+  return { path, status: entry?.status || 'busy', found: result, placed, teeth, widths, proposed, manual };
 }
 
 /** Both jaws at once. */
@@ -62,9 +69,10 @@ export function useDentition(models) {
   const jaws = useJawFiles(models);
   const found = useViewer((s) => s.teethFound);
   const settings = useViewer((s) => s.teeth);
+  const draft = useViewer((s) => s.toothDraft);
   return useMemo(
-    () => Object.fromEntries(JAWS.map((jaw) => [jaw, jawState(jaw, jaws[jaw], found, settings[jaws[jaw]])])),
-    [jaws, found, settings]
+    () => Object.fromEntries(JAWS.map((jaw) => [jaw, jawState(jaw, jaws[jaw], found, settings[jaws[jaw]], draft)])),
+    [jaws, found, settings, draft]
   );
 }
 
@@ -107,7 +115,7 @@ export function useToothFinding(models) {
         if (useViewer.getState().teethFound[path]?.status === 'busy') useViewer.getState().setTeethFound(path, null);
       }
       tasks.clear();
-      useViewer.getState().set({ toothPick: null, look: null });
+      useViewer.getState().set({ toothSelected: null, toothPick: null, toothDraft: null, look: null });
     };
   }, []);
 }
@@ -130,12 +138,64 @@ export function occlusalView(jaw) {
   return { from, up, at: Date.now() };
 }
 
+const CLOSE_UP = 11; // mm from the middle of a tooth to the nearer edge of the screen
+
+/** The biting side of a jaw, close up on one tooth where that is marked. */
+export function toothView(jaw, fdi) {
+  const view = occlusalView(jaw);
+  const points = jaw.teeth[fdi];
+  return points ? { ...view, focus: { point: middle(points), half: CLOSE_UP } } : view;
+}
+
+/** Selects a tooth and shows it. */
+export function focusTooth(jaw, fdi) {
+  useViewer.getState().set({ toothSelected: { path: jaw.path, fdi }, toothPick: null, toothDraft: null, look: toothView(jaw, fdi) });
+}
+
+/** The next or previous marked tooth of either jaw. */
+export function goToTooth(dentition, delta, from = useViewer.getState().toothSelected?.fdi) {
+  const jawOf = (fdi) => dentition[fdi < 30 ? 'upper' : 'lower'];
+  const fdi = stepTooth((n) => !!jawOf(n).teeth[n], from, delta);
+  if (fdi) focusTooth(jawOf(fdi), fdi);
+}
+
+/** Done with the selected tooth: everything comes back into view. */
+export function closeTooth() {
+  useViewer.getState().set({ toothSelected: null, toothPick: null, toothDraft: null, look: { fit: true, at: Date.now() } });
+}
+
 /** Gives one tooth its two ends, keeping all the others as they are now. */
 export function placeTooth(jawName, jaw, fdi, points) {
   const teeth = { ...jaw.teeth };
   if (points) teeth[fdi] = points.map((p) => p.map((c) => Math.round(c * 1000) / 1000));
   else delete teeth[fdi];
-  useViewer.getState().setTeeth(jaw.path, { jaw: jawName, points: teeth });
+  const state = useViewer.getState();
+  const before = state.teeth[jaw.path]?.points ?? null;
+  // Put back to exactly what the program found, the jaw counts as automatic again.
+  const own = jaw.found.teeth;
+  const untouched = Object.keys(teeth).length === Object.keys(own).length && Object.entries(teeth).every(([n, ends]) => sameEnds(ends, own[n]));
+  const after = untouched ? null : teeth;
+  state.setTeeth(jaw.path, { jaw: jawName, points: after });
+  state.set({ toothUndo: { path: jaw.path, fdi, before, after } });
+}
+
+/** Takes back the last change to one tooth, if nothing else has changed that jaw since. */
+export function undoTooth() {
+  const { toothUndo: undo, teeth, setTeeth, set } = useViewer.getState();
+  if (!undo || (teeth[undo.path]?.points ?? null) !== undo.after) return;
+  setTeeth(undo.path, { points: undo.before });
+  set({ toothUndo: null });
+}
+
+/** An end follows the pointer; nothing is saved until it is let go. */
+export function dragTooth(path, fdi, points) {
+  useViewer.getState().set({ toothDraft: { path, fdi, points } });
+}
+
+export function dropTooth(jawName, jaw, fdi, keep) {
+  const draft = useViewer.getState().toothDraft;
+  useViewer.getState().set({ toothDraft: null });
+  if (keep && draft?.path === jaw.path && draft.fdi === fdi) placeTooth(jawName, jaw, fdi, draft.points);
 }
 
 /** The person says which file is a jaw. Picking the other jaw's file swaps the two. */
@@ -147,5 +207,5 @@ export function chooseJawFile(jaws, name, path) {
   const fresh = (jaw) => ({ jaw, flip: false, points: null });
   if (previous) state.setTeeth(previous, fresh(path && jaws[other] === path ? other : 'none'));
   if (path) state.setTeeth(path, fresh(name));
-  state.set({ toothSelected: null, toothPick: null });
+  state.set({ toothSelected: null, toothPick: null, toothUndo: null });
 }

@@ -20,6 +20,13 @@ jobs:
         with:
           script: |
             const tag = context.ref.replace('refs/tags/', '');
+            // What is new: the lines of the tag's own message after its first line.
+            let news = '';
+            const ref = await github.rest.git.getRef({ ...context.repo, ref: `tags/${tag}` });
+            if (ref.data.object.type === 'tag') {
+              const annotated = await github.rest.git.getTag({ ...context.repo, tag_sha: ref.data.object.sha });
+              news = annotated.data.message.split('\n').slice(1).join('\n').split('-----BEGIN')[0].trim();
+            }
             const table = [
               '| Platform | Dosya / File |',
               '|----------|--------------|',
@@ -32,6 +39,7 @@ jobs:
               'DICOM ve STL görüntüleyici: kesitler, 3B, diş panoramiği, yüzey taramaları, Bolton analizi, üst ve alt çeneyi ayırma. RAR/ZIP arşivlerini doğrudan açar.',
               'A DICOM and STL viewer: slices, 3D, dental panoramic, surface scans, Bolton analysis, upper and lower jaw separation. Opens RAR/ZIP archives directly.',
               '',
+              ...(news ? [news, ''] : []),
               ...table,
               '',
               '**Hesap gerekmez.** Giriş yalnızca yedekleme ve eşitleme içindir. / **No account needed.** Signing in is only for backup and sync.',

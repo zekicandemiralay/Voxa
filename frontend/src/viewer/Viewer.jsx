@@ -158,7 +158,10 @@ function useShortcuts(series, enabled) {
       else if (key === ' ' && state.item?.type === 'stack') {
         state.set({ playing: !state.playing });
         e.preventDefault();
-      } else if (e.key === 'Escape') state.set({ tool: 'navigate', toothPick: null });
+      } else if (e.key === 'Escape') {
+        // First out of marking a tooth, then off the tooth.
+        state.set(state.toothPick ? { tool: 'navigate', toothPick: null } : { tool: 'navigate', toothSelected: null, toothDraft: null });
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -206,6 +209,10 @@ function ViewerBody({ record }) {
   }, []);
 
   const closeAlign = useCallback(() => setAlign(null), []);
+  // On a narrow screen the panel covers the model.
+  const makeRoom = useCallback(() => {
+    if (window.innerWidth < 1024) setPanel(false);
+  }, []);
 
   // On a narrow screen the panel covers the model: it steps aside while a tooth is
   // being marked, and comes back afterwards.
@@ -330,7 +337,7 @@ function ViewerBody({ record }) {
                 </button>
               </div>
               <div className="min-h-0 flex-1">
-                <SidePanel series={series} models={models} documents={documents} onSelect={select} onAlign={openAlign} onTags={setTags} onExport={() => setExporting(true)} />
+                <SidePanel series={series} models={models} documents={documents} onSelect={select} onAlign={openAlign} onTags={setTags} onExport={() => setExporting(true)} onCheck={makeRoom} />
               </div>
             </aside>
           </>

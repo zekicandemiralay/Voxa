@@ -14,9 +14,13 @@ const ARCH = (x) => -20 + 0.058 * x * x;
 /**
  * `bridges`: pairs of neighbouring teeth joined by a thin strip with no groove in it, as
  * tartar or a scanner's smoothing leaves on real scans.
+ * `rotated`: { [fdi]: degrees } teeth turned about their own upright axis.
+ * `flaps`: { [fdi]: mm } a thin ragged tongue sticking out of the tooth along the arch, away
+ * from the middle line: what a scanner invents where it cannot see between teeth.
+ * `debris`: numbers of teeth with a small loose scrap floating above them.
  * @returns {{ positions: Float32Array, widths: {[fdi]: number}, centers: {[fdi]: number[]} }}
  */
-export function makeJaw({ jaw = 'upper', spacing = 0.25, missing = [], scale = 1, bridges = [] } = {}) {
+export function makeJaw({ jaw = 'upper', spacing = 0.25, missing = [], scale = 1, bridges = [], rotated = {}, flaps = {}, debris = [] } = {}) {
   // The arch as points evenly measured along it, middle line first.
   const curve = [{ x: 0, y: ARCH(0), s: 0 }];
   for (let x = 0.05; curve[curve.length - 1].s < 66; x += 0.05) {
@@ -26,6 +30,7 @@ export function makeJaw({ jaw = 'upper', spacing = 0.25, missing = [], scale = 1
   const at = (s) => curve.find((p) => p.s >= s) || curve[curve.length - 1];
 
   const teeth = [];
+  const order = []; // the number of each of `teeth`
   const widths = {};
   const centers = {};
   for (const side of [-1, 1]) {
@@ -40,8 +45,19 @@ export function makeJaw({ jaw = 'upper', spacing = 0.25, missing = [], scale = 1
       if (missing.includes(fdi)) return;
       const slope = 0.116 * middle.x;
       const length = Math.hypot(1, slope);
-      const tooth = { x: side * middle.x, y: middle.y, tx: side / length, ty: slope / length, a: width / 2 + 0.03, b: DEPTHS[n] / 2, height: HEIGHT - (n % 3) * 0.4 };
+      const turn = ((rotated[fdi] || 0) * Math.PI) / 180;
+      const [ax, ay] = [side / length, slope / length];
+      const tooth = {
+        x: side * middle.x,
+        y: middle.y,
+        tx: ax * Math.cos(turn) - ay * Math.sin(turn),
+        ty: ax * Math.sin(turn) + ay * Math.cos(turn),
+        a: width / 2 + 0.03,
+        b: DEPTHS[n] / 2,
+        height: HEIGHT - (n % 3) * 0.4,
+      };
       teeth.push(tooth);
+      order.push(fdi);
       widths[fdi] = width;
       centers[fdi] = [tooth.x, tooth.y, (jaw === 'upper' ? -1 : 1) * tooth.height];
     });
@@ -90,6 +106,19 @@ export function makeJaw({ jaw = 'upper', spacing = 0.25, missing = [], scale = 1
     }
   }
 
+  for (const [fdi, reach] of Object.entries(flaps)) {
+    const t = teeth[order.indexOf(Number(fdi))];
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        const dx = x0 + i * spacing - t.x;
+        const dy = y0 + j * spacing - t.y;
+        const along = dx * t.tx + dy * t.ty;
+        const aside = dx * -t.ty + dy * t.tx;
+        if (along > t.a - 1 && along < t.a + reach && Math.abs(aside - 0.8) <= 0.2) height[j * nx + i] = Math.max(height[j * nx + i], t.height * 0.7);
+      }
+    }
+  }
+
   // A scanner rounds off the bottom of a narrow gap.
   for (let pass = 0; pass < 2; pass++) {
     const before = height.slice();
@@ -112,6 +141,13 @@ export function makeJaw({ jaw = 'upper', spacing = 0.25, missing = [], scale = 1
       triangle(corner(i, j), corner(i + 1, j), corner(i + 1, j + 1));
       triangle(corner(i, j), corner(i + 1, j + 1), corner(i, j + 1));
     }
+  }
+  for (const fdi of debris) {
+    // a small pyramid hanging in the air above the tooth's edge
+    const [x, y, z] = centers[fdi];
+    const base = [x + 2.5, y, z + up * 2.5];
+    const points = [base, [base[0] + 1.8, base[1], base[2]], [base[0], base[1] + 1.8, base[2]], [base[0] + 0.4, base[1] + 0.4, base[2] + up * 1.5]];
+    for (const [i, j, k] of [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]]) out.push(...points[i], ...points[j], ...points[k]);
   }
   return { positions: Float32Array.from(out), widths, centers };
 }

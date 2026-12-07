@@ -87,17 +87,23 @@ Diş taraması açtığınızda Voxa dişleri **biçimlerinden** kendisi bulur.
 - **Bolton** düğmesi (ya da sağdaki **Bolton analizi** bölümü) diş genişliklerini ve iki oranı gösterir: **Ön dişler (3–3)**, referans %77,2 ± 1,65 ve **Toplam (6–6)**, referans %91,3 ± 1,91. Fazlalık milimetre olarak yazılır.
 - Oranlar için **hem üst hem alt çene taraması** gerekir. Hangi dosyanın hangi çene olduğu dosya adından anlaşılır (üst / alt, upper / lower, maxilla / mandible); yanlışsa bölümdeki listeden seçin.
 
-**Bir sonucu kullanmadan önce her dişi kontrol edin.** Düzeltmek için diş numarasına dokunun:
+**Bir sonucu kullanmadan önce her dişi kontrol edin.** **Dişleri tek tek kontrol et** düğmesi sizi dişten dişe götürür; bir diş numarasına dokunmak da o dişi açar. Seçilen diş ısırma yüzünden yakından gösterilir, ölçülen çizginin iki ucunda birer halka vardır.
+
+- **Ucu düzeltmek için halkayı sürükleyin.** Genişlik ve oranlar sürüklerken değişir, bıraktığınızda kaydedilir.
+- Alttaki çubukta **‹ ›** (klavyede sol / sağ ok) önceki ve sonraki dişe geçer, **geri al** o dişteki son değişikliği geri alır, **✕** (ya da Esc) kapatır.
+- Değiştirdiğiniz dişte programın kendi ölçümü de yazılı kalır (**Programın ölçümü**); **Ona dön** o ölçümü geri getirir.
 
 | Sorun | Ne yapmalı |
 |---|---|
-| Genişlik yanlış | **İki ucuna dokunarak işaretle**, sonra dişin iki ucuna dokunun |
+| Genişlik yanlış | Halkaları sürükleyin; ya da **İki ucuna dokunarak işaretle**, sonra dişin iki ucuna dokunun |
 | Olmayan bir diş işaretlenmiş | **Kaldır** |
 | Numaralar kaymış (örneğin eksik diş) | **−1 / +1**: o diş ve arkasındakiler yeniden numaralanır |
 | Isırma yüzü yanlış taraftan alınmış | **Ters çevir** |
 | Baştan başlamak | **Yeniden otomatik** |
 
-Sarı yazılan genişlikler o diş için alışılmadıktır. Düzeltmeleriniz dosyayla birlikte saklanır. Çapraşık, kırık ya da eksik dişlerde ve kaba (düşük çözünürlüklü) taramalarda otomatik bulma yanılabilir. Voxa sonucu "normal" ya da "anormal" diye yorumlamaz.
+**Tabloyu kaydet (CSV)** diş genişliklerini ve oranları Excel'de açılan bir dosyaya yazar. Her dişte kullanılan genişlik, programın kendi ölçümü ve elle değiştirilip değiştirilmediği yan yana durur; böylece kumpas ölçümlerinizle karşılaştırabilirsiniz.
+
+Sarı yazılan genişlikler o diş için alışılmadıktır. Düzeltmeleriniz dosyayla birlikte saklanır. 1.2.0 sürümünde otomatik ölçüm kuralları değişti: elle düzeltmediğiniz dişlerin genişliği önceki sürümden biraz farklı çıkabilir. Çapraşık, dönük, kırık ya da eksik dişlerde ve kaba (düşük çözünürlüklü) taramalarda otomatik bulma yanılabilir. Voxa sonucu "normal" ya da "anormal" diye yorumlamaz.
 
 ## STL taramayı BT'ye yerleştirmek
 

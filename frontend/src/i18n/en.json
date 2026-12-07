@@ -366,7 +366,30 @@
     "excess_upper": "Upper teeth in excess: {{mm}} mm",
     "excess_lower": "Lower teeth in excess: {{mm}} mm",
     "missing": "Not marked: {{teeth}}",
-    "unusual": "Widths in amber are unusual for that tooth. Check them."
+    "unusual": "Widths in amber are unusual for that tooth. Check them.",
+    "end": "End of tooth {{tooth}}: drag it",
+    "dragHint": "Drag the two rings on the model to move the ends.",
+    "checkEach": "Check teeth one by one",
+    "previous": "Previous tooth",
+    "next": "Next tooth",
+    "undo": "Undo",
+    "close": "Close",
+    "own": "Program measured {{mm}} mm",
+    "restore": "Use that",
+    "saveTable": "Save table (CSV)"
+  },
+  "boltonTable": {
+    "tooth": "Tooth (FDI)",
+    "width": "Width (mm)",
+    "automatic": "Program measurement (mm)",
+    "changed": "Changed by hand",
+    "yes": "yes",
+    "ratio": "Ratio",
+    "value": "Value (%)",
+    "reference": "Reference (%)",
+    "excess": "Excess (mm)",
+    "excessJaw": "Jaw in excess",
+    "note": "Voxa is not a certified medical device. Check every tooth before using these measurements."
   },
   "jaws": {
     "short": "Jaws",

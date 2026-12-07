@@ -172,7 +172,7 @@ function Measurements() {
   );
 }
 
-export default function SidePanel({ series, models, documents, onSelect, onAlign, onTags, onExport }) {
+export default function SidePanel({ series, models, documents, onSelect, onAlign, onTags, onExport, onCheck }) {
   const { t, i18n } = useTranslation();
   const record = useViewer((s) => s.record);
   const item = useViewer((s) => s.item);
@@ -210,7 +210,7 @@ export default function SidePanel({ series, models, documents, onSelect, onAlign
       {/* Near the top, so a measurement can be found and deleted without scrolling. */}
       <Measurements />
 
-      {item?.type === 'model' && <BoltonPanel models={models} />}
+      {item?.type === 'model' && <BoltonPanel models={models} onCheck={onCheck} />}
 
       {series.length > 0 && (
         <Section title={t('viewer.series')} icon={Layers}>

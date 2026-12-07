@@ -1,20 +1,21 @@
 // Bolton analysis: the width of every tooth, correcting them, and the two ratios.
 import { useTranslation } from 'react-i18next';
-import { Percent } from 'lucide-react';
+import { Download, ListChecks, Percent } from 'lucide-react';
 import useViewer from './viewerStore';
 import Section from './Section';
-import { chooseJawFile, occlusalView, placeTooth, toothColor, useDentition } from './dental';
-import { JAWS, unusualWidth } from '../core/teeth';
-import { ARCH_ORDER, bolton, shiftNumbers } from '../core/bolton';
+import { chooseJawFile, focusTooth, goToTooth, occlusalView, placeTooth, toothColor, toothView, useDentition } from './dental';
+import { JAWS, toothWidth, unusualWidth } from '../core/teeth';
+import { ARCH_ORDER, bolton, boltonCsv, sameEnds, shiftNumbers } from '../core/bolton';
 import { baseName } from '../core/classify';
-import { askConfirm } from '../components/ui';
+import { saveBlob } from '../lib/saveFile';
+import { askConfirm, toast } from '../components/ui';
 
 function showJaw(models, jaw) {
   const state = useViewer.getState();
   for (const model of models) {
     if (state.meshes[model.path]) useViewer.getState().setMesh(model.path, { visible: model.path === jaw.path });
   }
-  useViewer.getState().set({ look: occlusalView(jaw) });
+  useViewer.getState().set({ toothSelected: null, toothPick: null, look: occlusalView(jaw) });
 }
 
 function Chart({ name, jaw }) {
@@ -31,7 +32,7 @@ function Chart({ name, jaw }) {
             type="button"
             className={`rounded py-0.5 text-center leading-tight ${active ? 'bg-accent/30 ring-1 ring-accent' : 'bg-white/5 hover:bg-white/10'}`}
             style={width && detailed ? { boxShadow: `inset 0 3px 0 ${toothColor(fdi)}` } : undefined}
-            onClick={() => useViewer.getState().set({ toothSelected: { path: jaw.path, fdi }, toothPick: null })}
+            onClick={() => focusTooth(jaw, fdi)}
             data-testid={`tooth-${fdi}`}
           >
             <span className="block text-[10px] text-slate-400">{fdi}</span>
@@ -46,6 +47,8 @@ function Chart({ name, jaw }) {
 function ToothEditor({ name, jaw, fdi }) {
   const { t } = useTranslation();
   const width = jaw.widths[fdi];
+  const own = jaw.proposed[fdi];
+  const changed = !!own && !sameEnds(own, jaw.placed[fdi]);
 
   const renumber = (delta) => {
     const next = shiftNumbers(jaw.teeth, fdi, delta);
@@ -61,7 +64,7 @@ function ToothEditor({ name, jaw, fdi }) {
         <span className="ml-2 text-slate-400">{width ? `${width.toFixed(2)} mm` : t('bolton.unmarked')}</span>
       </p>
       <div className="flex flex-wrap gap-1.5">
-        <button type="button" className="chip" onClick={() => useViewer.getState().set({ toothPick: { path: jaw.path, fdi, first: null }, look: occlusalView(jaw) })} data-testid="tooth-place">
+        <button type="button" className="chip" onClick={() => useViewer.getState().set({ toothPick: { path: jaw.path, fdi, first: null }, look: toothView(jaw, fdi) })} data-testid="tooth-place">
           {t('bolton.setEnds')}
         </button>
         {width && (
@@ -70,6 +73,15 @@ function ToothEditor({ name, jaw, fdi }) {
           </button>
         )}
       </div>
+      {changed && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400" data-testid="tooth-own">
+          <span>{t('bolton.own', { mm: toothWidth(own, jaw.found.up).toFixed(2) })}</span>
+          <button type="button" className="chip" onClick={() => placeTooth(name, jaw, fdi, own)} data-testid="tooth-restore">
+            {t('bolton.restore')}
+          </button>
+        </div>
+      )}
+      {width && <p className="text-[11px] text-slate-400">{t('bolton.dragHint')}</p>}
       {width && (
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
           <span>{t('bolton.renumber')}</span>
@@ -93,7 +105,7 @@ function Jaw({ name, jaw, jaws, models }) {
   const startOver = async (patch) => {
     if (jaw.manual && !(await askConfirm(t('bolton.confirmReset')))) return;
     useViewer.getState().setTeeth(jaw.path, { jaw: name, points: null, ...patch });
-    useViewer.getState().set({ toothSelected: null, toothPick: null });
+    useViewer.getState().set({ toothSelected: null, toothPick: null, toothUndo: null });
   };
 
   return (
@@ -160,8 +172,27 @@ function Ratio({ id, result }) {
   );
 }
 
-export default function BoltonPanel({ models }) {
-  const { t } = useTranslation();
+/** Every width and both ratios, as a file for a spreadsheet or the patient's notes. */
+async function saveTable(dentition, t, language) {
+  const widths = { ...dentition.upper.widths, ...dentition.lower.widths };
+  const automatic = {};
+  for (const name of JAWS) {
+    for (const [fdi, ends] of Object.entries(dentition[name].proposed)) if (ends) automatic[fdi] = toothWidth(ends, dentition[name].found.up);
+  }
+  const text = Object.fromEntries(['tooth', 'width', 'automatic', 'changed', 'yes', 'ratio', 'value', 'reference', 'excess', 'excessJaw', 'note'].map((key) => [key, t(`boltonTable.${key}`)]));
+  for (const key of ['anterior', 'overall', 'upper', 'lower']) text[key] = t(`bolton.${key}`);
+  const csv = boltonCsv({ widths, automatic, text, decimal: language?.startsWith('tr') ? ',' : '.' });
+  try {
+    await saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'voxa-bolton.csv');
+  } catch (err) {
+    console.error(err);
+    toast(t('viewer.saveFailed'), { error: true });
+  }
+}
+
+/** `onCheck` is told when going through the teeth starts, so the panel can make room. */
+export default function BoltonPanel({ models, onCheck }) {
+  const { t, i18n } = useTranslation();
   const dentition = useDentition(models);
   const selected = useViewer((s) => s.toothSelected);
   const hidden = useViewer((s) => models.some((m) => s.meshes[m.path] && !s.meshes[m.path].visible));
@@ -171,7 +202,14 @@ export default function BoltonPanel({ models }) {
   const unusual = JAWS.some((name) => Object.entries(dentition[name].widths).some(([fdi, width]) => unusualWidth(Number(fdi), width)));
   const result = dentition.upper.found && dentition.lower.found ? bolton({ ...dentition.upper.widths, ...dentition.lower.widths }) : null;
 
+  const checkEach = () => {
+    goToTooth(dentition, 1, null);
+    onCheck?.();
+  };
+  const marked = JAWS.some((name) => Object.keys(dentition[name].teeth).length);
+
   const showAll = () => {
+    useViewer.getState().set({ toothSelected: null, toothPick: null });
     for (const model of models) if (useViewer.getState().meshes[model.path]) useViewer.getState().setMesh(model.path, { visible: true });
   };
 
@@ -192,6 +230,11 @@ export default function BoltonPanel({ models }) {
             {t('bolton.showAll')}
           </button>
         )}
+        {marked && (
+          <button type="button" className="chip" onClick={checkEach} data-testid="check-teeth">
+            <ListChecks size={14} /> {t('bolton.checkEach')}
+          </button>
+        )}
         {editing ? <ToothEditor name={editing} jaw={dentition[editing]} fdi={selected.fdi} /> : <p className="text-[11px] text-slate-500">{t('bolton.hint')}</p>}
         {!both ? (
           <p className="text-xs text-slate-300" data-testid="bolton-need">
@@ -199,6 +242,11 @@ export default function BoltonPanel({ models }) {
           </p>
         ) : (
           result && ['anterior', 'overall'].map((id) => <Ratio key={id} id={id} result={result[id]} />)
+        )}
+        {marked && (
+          <button type="button" className="chip" onClick={() => saveTable(dentition, t, i18n.language)} data-testid="bolton-save">
+            <Download size={14} /> {t('bolton.saveTable')}
+          </button>
         )}
       </div>
     </Section>

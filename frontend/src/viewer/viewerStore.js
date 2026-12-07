@@ -50,7 +50,9 @@ const initial = () => ({
   toothColors: 'standard', // 'standard' | 'detailed'
   toothSelected: null, // { path, fdi }
   toothPick: null, // { path, fdi, first } while the two ends of a tooth are being tapped
-  look: null, // { from, up, at }: a request to the 3D view to look from a direction
+  toothDraft: null, // { path, fdi, points } while an end is being dragged
+  toothUndo: null, // { path, fdi, before, after }: the last change to one tooth
+  look: null, // { from, up, focus?, at } or { fit, at }: a request to the 3D view
 });
 
 const useViewer = create((set, get) => ({

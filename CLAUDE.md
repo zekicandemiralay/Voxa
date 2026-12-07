@@ -33,5 +33,6 @@ npm run build --prefix frontend && npm test --prefix e2e && npm run sync --prefi
 - The backend refuses unknown `Origin`s; nginx and the Vite proxy must pass the `Host` header through unchanged.
 - nginx reaches our server as `voxa-backend`, never `backend`: other apps' `backend` containers share `quarcnet-shared`.
 - Tooth finding gets unreliable on meshes with points further apart than about 0.3 mm. Real scans have thin bridges across the grooves: no single groove depth separates every tooth, so `findTeeth` keeps the pieces that recur over many cuts.
+- Widths are measured on the outline of the crown (`DEPTH` below the tip) with thin tongues removed: incisors along their biting edge, other teeth along their own smallest box, held near the arch. The invented jaws are too regular to prove a change to these rules: also look at every line on a real scan, kept outside the repository. The result must not depend on how the file is turned (tested).
 - React detaches refs before passive-effect cleanups run: observers and async work must check `ref.current`.
-- Release: push tag `vX.Y.Z`. Secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`; key alias `voxa`.
+- Release: push tag `vX.Y.Z`. Lines after the first of the annotated tag's message become the "what is new" part of the release notes (Turkish, then English). Secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`; key alias `voxa`.

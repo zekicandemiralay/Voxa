@@ -27,6 +27,15 @@ const MIN_SEEN = 3; // cuts a piece must turn up in
 const CLEAR = 1.5; // mm between anything tooth-sized and where the gum starts
 const MAX_TEETH = 16;
 const MAX_PIECES = 48; // more bumps than this is not a scan of teeth
+const SUNKEN = 6; // mm below the other crowns' tips: a bulge of the gum, not a tooth
+const SCRAP = 40; // mm²: a loose piece smaller than this (and than 2 % of the scan) is noise
+const CELL = 0.1; // mm, the grid a crown's outline is drawn on
+const TRIM = 0.45; // mm: what is thinner than twice this is not part of a crown
+const SWING = 35; // degrees a tooth's own direction may differ from the arch's
+const LEAN = 0.25; // what staying with the arch is worth against a tighter box
+const EDGE = 1.2; // mm below the tip: an incisor's biting edge
+const NARROW = 0.8; // a back tooth less than this deep, for its width, was found only in part
+const DEPTH = 4; // mm below its tip that still counts as crown: contact points are no deeper
 
 /** Guesses the jaw from a file name; null when the name does not say. */
 export function guessJaw(name) {
@@ -466,8 +475,11 @@ function findTeeth(mesh, hollow, local, level) {
   for (let ring = Math.round(CLEAR / edge); ring > 0; ring--) near = spread(mesh, near, 1);
   const clear = gum.map((patch) => ({ vertices: patch.vertices.filter((v) => !near[v]) }));
 
+  const tips = teeth.map((piece) => piece.top).sort((a, b) => a - b);
+  const standing = teeth.filter((piece) => piece.top >= tips[tips.length >> 1] - SUNKEN);
+
   return {
-    teeth: teeth.length > MAX_PIECES ? teeth : teeth.slice(0, MAX_TEETH),
+    teeth: standing.length > MAX_PIECES ? standing : standing.slice(0, MAX_TEETH),
     gum: clear.some((patch) => patch.vertices.length) ? clear : gum,
   };
 }
@@ -636,10 +648,143 @@ function contact(mesh, local, owner, tooth, other) {
 }
 
 /**
- * The two ends of a crown: towards the middle line first, then away from it.
+ * A tooth seen from the biting side, drawn on a fine grid, with everything thinner than
+ * twice TRIM removed: ragged material between teeth, which a scanner invents where it
+ * cannot see, is not part of the crown. Gives the points that remain, and the rim.
+ */
+function solidCrown(local, index, faces, vertices, floor) {
+  const reach = Math.round(TRIM / CELL);
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const v of vertices) {
+    x0 = Math.min(x0, local[v * 3]);
+    x1 = Math.max(x1, local[v * 3]);
+    y0 = Math.min(y0, local[v * 3 + 1]);
+    y1 = Math.max(y1, local[v * 3 + 1]);
+  }
+  x0 -= (reach + 2) * CELL;
+  y0 -= (reach + 2) * CELL;
+  const nx = Math.ceil((x1 - x0) / CELL) + reach + 3;
+  const ny = Math.ceil((y1 - y0) / CELL) + reach + 3;
+  const mask = new Uint8Array(nx * ny);
+  const cell = (v) => Math.round((local[v * 3 + 1] - y0) / CELL) * nx + Math.round((local[v * 3] - x0) / CELL);
+  for (const v of vertices) mask[cell(v)] = 1;
+  for (const t of faces) {
+    if ([0, 1, 2].some((k) => local[index[t + k] * 3 + 2] < floor)) continue;
+    const [a, b, c] = [0, 1, 2].map((k) => {
+      const v = index[t + k];
+      return [(local[v * 3] - x0) / CELL, (local[v * 3 + 1] - y0) / CELL];
+    });
+    const double = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if (Math.abs(double) < 1e-9) continue;
+    const lowX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])));
+    const lowY = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])));
+    const highX = Math.min(nx - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
+    const highY = Math.min(ny - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+    for (let y = lowY; y <= highY; y++) {
+      for (let x = lowX; x <= highX; x++) {
+        const u = ((b[0] - x) * (c[1] - y) - (c[0] - x) * (b[1] - y)) / double;
+        const w = ((c[0] - x) * (a[1] - y) - (a[0] - x) * (c[1] - y)) / double;
+        if (u >= -0.05 && w >= -0.05 && u + w <= 1.05) mask[y * nx + x] = 1;
+      }
+    }
+  }
+  // Holes enclosed by the tooth belong to it.
+  const outside = new Uint8Array(nx * ny);
+  const stack = [0];
+  outside[0] = 1;
+  while (stack.length) {
+    const p = stack.pop();
+    const x = p % nx;
+    for (const q of [x > 0 ? p - 1 : -1, x < nx - 1 ? p + 1 : -1, p - nx, p + nx]) {
+      if (q >= 0 && q < mask.length && !mask[q] && !outside[q]) {
+        outside[q] = 1;
+        stack.push(q);
+      }
+    }
+  }
+  for (let p = 0; p < mask.length; p++) if (!outside[p]) mask[p] = 1;
+
+  const disk = [];
+  for (let y = -reach; y <= reach; y++) for (let x = -reach; x <= reach; x++) if (x * x + y * y <= reach * reach + 1) disk.push(y * nx + x);
+  // Shrunk by TRIM and grown back: thin things do not return.
+  const core = new Uint8Array(nx * ny);
+  for (let p = 0; p < mask.length; p++) if (mask[p] && disk.every((d) => mask[p + d])) core[p] = 1;
+  const solid = new Uint8Array(nx * ny);
+  for (let p = 0; p < core.length; p++) if (core[p]) for (const d of disk) solid[p + d] = mask[p + d];
+
+  const kept = vertices.filter((v) => solid[cell(v)]);
+  const rim = [];
+  for (let p = nx; p < solid.length - nx; p++) {
+    if (solid[p] && !(solid[p - 1] && solid[p + 1] && solid[p - nx] && solid[p + nx])) rim.push([x0 + (p % nx) * CELL, y0 + Math.floor(p / nx) * CELL]);
+  }
+  return kept.length >= 8 ? { vertices: kept, rim } : { vertices, rim: vertices.map((v) => [local[v * 3], local[v * 3 + 1]]) };
+}
+
+/**
+ * The tooth's own mesiodistal direction: the one whose box around the crown is smallest,
+ * near the direction of the arch there. A rounded or slanted crown says little, and then
+ * the arch decides.
+ */
+function ownDirection(rim, arch, lean) {
+  const base = Math.atan2(arch[1], arch[0]);
+  const tried = [];
+  let smallest = Infinity;
+  for (let degrees = -SWING; degrees <= SWING; degrees++) {
+    const angle = base + (degrees * Math.PI) / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    let [a, b, c, d] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const [x, y] of rim) {
+      const t = x * cos + y * sin;
+      const u = y * cos - x * sin;
+      if (t < a) a = t;
+      if (t > b) b = t;
+      if (u < c) c = u;
+      if (u > d) d = u;
+    }
+    const box = (b - a) * (d - c);
+    smallest = Math.min(smallest, box);
+    tried.push({ box, degrees, direction: [cos, sin] });
+  }
+  const score = ({ box, degrees }) => box / smallest + lean * (degrees / SWING) ** 2;
+  return tried.reduce((best, next) => (score(next) < score(best) ? next : best)).direction;
+}
+
+/**
+ * The direction of an incisor's biting edge: the long axis of its highest points. Null when
+ * they do not form an edge, or one pointing far from the arch.
+ */
+function edgeDirection(local, vertices, top, arch) {
+  const edge = vertices.filter((v) => local[v * 3 + 2] >= top - EDGE);
+  if (edge.length < 12) return null;
+  let [mx, my] = [0, 0];
+  for (const v of edge) {
+    mx += local[v * 3] / edge.length;
+    my += local[v * 3 + 1] / edge.length;
+  }
+  let [xx, yy, xy] = [0, 0, 0];
+  for (const v of edge) {
+    const x = local[v * 3] - mx;
+    const y = local[v * 3 + 1] - my;
+    xx += x * x;
+    yy += y * y;
+    xy += x * y;
+  }
+  // An edge is at least about twice as long as it is thick.
+  const apart = Math.hypot(xx - yy, 2 * xy);
+  if (xx + yy + apart < 3.5 * (xx + yy - apart)) return null;
+  const angle = Math.atan2(2 * xy, xx - yy) / 2;
+  let along = [Math.cos(angle), Math.sin(angle)];
+  if (along[0] * arch[0] + along[1] * arch[1] < 0) along = [-along[0], -along[1]];
+  return along[0] * arch[0] + along[1] * arch[1] >= Math.cos((SWING * Math.PI) / 180) ? along : null;
+}
+
+/**
+ * The two ends of a crown: towards the middle line first, then away from it, as a caliper
+ * held along the tooth and parallel to the biting plane would find them.
  * `before` and `after` are the neighbours' numbers in `owner`, 0 where there is none.
  */
-function ends(mesh, local, owner, grown, index, before, after) {
+function ends(mesh, local, owner, grown, faces, index, before, after, number) {
   const tooth = grown[index - 1];
   const unit = ([x, y]) => {
     const l = Math.hypot(x, y) || 1;
@@ -647,64 +792,101 @@ function ends(mesh, local, owner, grown, index, before, after) {
   };
   const from = before ? grown[before - 1].center : tooth.center;
   const to = after ? grown[after - 1].center : tooth.center;
-  let along = unit([to[0] - from[0], to[1] - from[1]]);
-  // Where it touches its neighbours says how the tooth itself is turned.
+  let arch = unit([to[0] - from[0], to[1] - from[1]]);
+  // Where it touches its neighbours says more about the direction there.
   const near = before ? contact(mesh, local, owner, tooth, before) : null;
   const far = after ? contact(mesh, local, owner, tooth, after) : null;
   if (near && far) {
     const touch = unit([far[0] - near[0], far[1] - near[1]]);
-    if (touch[0] * along[0] + touch[1] * along[1] > Math.cos((40 * Math.PI) / 180)) along = unit([along[0] + 2 * touch[0], along[1] + 2 * touch[1]]);
+    if (touch[0] * arch[0] + touch[1] * arch[1] > Math.cos((40 * Math.PI) / 180)) arch = unit([arch[0] + 2 * touch[0], arch[1] + 2 * touch[1]]);
   }
-  // The measuring line runs through the contacts, or else through the middle of the tooth.
-  const through = near && far ? [(near[0] + far[0]) / 2, (near[1] + far[1]) / 2] : near || far || tooth.center;
 
-  const floor = tooth.top - 7;
-  const project = (v) => (local[v * 3] - through[0]) * along[0] + (local[v * 3 + 1] - through[1]) * along[1];
-  const aside = (v) => Math.abs((local[v * 3] - through[0]) * -along[1] + (local[v * 3 + 1] - through[1]) * along[0]);
-  // Only a narrow strip along that line counts, or a corner of the crown would be measured diagonally.
-  let corridor = tooth.vertices.filter((v) => local[v * 3 + 2] >= floor && aside(v) <= 1);
-  if (corridor.length < 8) corridor = tooth.vertices;
+  // Deep below the biting side there is gum, not crown.
+  let floor = tooth.top - DEPTH;
+  let crown = tooth.vertices.filter((v) => local[v * 3 + 2] >= floor);
+  if (crown.length < 8) {
+    floor = -Infinity;
+    crown = tooth.vertices;
+  }
+  const solid = solidCrown(local, mesh.index, faces, crown, floor);
+  // Incisors have a biting edge to go by. A canine's slopes mislead more than its box helps.
+  const along = (number <= 2 && edgeDirection(local, solid.vertices, tooth.top, arch)) || ownDirection(solid.rim, arch, number === 3 ? 3 * LEAN : LEAN);
+
+  const t = (v) => local[v * 3] * along[0] + local[v * 3 + 1] * along[1];
+  const s = (v) => local[v * 3 + 1] * along[0] - local[v * 3] * along[1];
   let low = Infinity;
   let high = -Infinity;
-  const reach = (t) => {
-    if (t < low) low = t;
-    if (t > high) high = t;
+  const reach = (value) => {
+    if (value < low) low = value;
+    if (value > high) high = value;
   };
-  for (const v of corridor) {
-    reach(project(v));
+  for (const v of solid.vertices) {
+    reach(t(v));
     // Where two teeth meet, the border lies half way to the neighbour's first vertex.
     for (let e = mesh.start[v]; e < mesh.start[v + 1]; e++) {
       const u = mesh.neighbors[e];
-      if (owner[u] && (owner[u] === before || owner[u] === after)) reach((project(v) + project(u)) / 2);
+      if (owner[u] && (owner[u] === before || owner[u] === after)) reach((t(v) + t(u)) / 2);
     }
   }
-  // Of the points that reach furthest, the one nearest the line, moved out to the full reach.
-  const pick = (limit, direction) => {
-    let chosen = corridor[0];
+  // Both ends on one line along the tooth, so that their distance is the width.
+  const touching = (limit, direction) => solid.vertices.filter((v) => (t(v) - limit) * direction >= -0.35);
+  const middle = (list) => {
+    const sides = list.map(s).sort((a, b) => a - b);
+    return sides.length ? sides[sides.length >> 1] : 0;
+  };
+  const first = touching(low, -1);
+  const last = touching(high, 1);
+  const side = (middle(first) + middle(last)) / 2;
+  const end = (limit, list) => {
+    let height = tooth.top;
     let nearest = Infinity;
-    for (const v of corridor) {
-      if ((project(v) - limit) * direction < -0.4) continue;
-      const off = aside(v);
-      if (off < nearest) {
-        nearest = off;
-        chosen = v;
+    for (const v of list) {
+      if (Math.abs(s(v) - side) < nearest) {
+        nearest = Math.abs(s(v) - side);
+        height = local[v * 3 + 2];
       }
     }
-    const rest = limit - project(chosen);
-    return [local[chosen * 3] + along[0] * rest, local[chosen * 3 + 1] + along[1] * rest, local[chosen * 3 + 2]];
+    return [along[0] * limit - along[1] * side, along[1] * limit + along[0] * side, height];
   };
-  return [pick(low, -1), pick(high, 1)];
+  return [end(low, first), end(high, last)];
 }
 
 /**
  * A crown with a deep groove along it is often found only half, the rest counting as
  * gum. Gives each tooth the "gum" that lies inside its own outline and near its height.
+ * `crowns` is in the order of the arch. A back tooth found much too narrow across is
+ * also filled around the place its neighbours say its middle should be.
  */
 function fillCrowns(mesh, local, owner, up, grown, crowns) {
-  const disks = crowns.map(({ index, points: [a, b] }) => {
+  const disks = [];
+  crowns.forEach(({ index, points: [a, b], back }, i) => {
+    const tooth = grown[index - 1];
     let top = -Infinity;
-    for (const v of grown[index - 1].vertices) top = Math.max(top, local[v * 3 + 2]);
-    return { index, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, radius: Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.52, floor: top - 4 };
+    for (const v of tooth.vertices) top = Math.max(top, local[v * 3 + 2]);
+    const width = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const disk = { index, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, radius: width * 0.52, floor: top - 4 };
+    disks.push(disk);
+    if (!back || !width) return;
+
+    const across = [(a[1] - b[1]) / width, (b[0] - a[0]) / width];
+    const side = (x, y) => x * across[0] + y * across[1];
+    let [low, high] = [Infinity, -Infinity];
+    for (const v of tooth.vertices) {
+      if (local[v * 3 + 2] < disk.floor) continue;
+      const s = side(local[v * 3], local[v * 3 + 1]);
+      low = Math.min(low, s);
+      high = Math.max(high, s);
+    }
+    if (high - low >= width * NARROW) return;
+    // The line through the two neighbours, or through the two before an end tooth.
+    const [p, q] = (crowns[i - 1] && crowns[i + 1] ? [i - 1, i + 1] : crowns[i - 1] ? [i - 2, i - 1] : [i + 1, i + 2]).map((j) => crowns[j] && grown[crowns[j].index - 1].center);
+    if (!p || !q) return;
+    const run = [q[0] - p[0], q[1] - p[1]];
+    const to = [tooth.center[0] - p[0], tooth.center[1] - p[1]];
+    const share = (to[0] * run[0] + to[1] * run[1]) / (run[0] * run[0] + run[1] * run[1] || 1);
+    const shift = side(p[0] + run[0] * share - disk.x, p[1] + run[1] * share - disk.y);
+    // No further than half a crown: beyond that the neighbours are the odd ones.
+    if (Math.abs(shift) < width * 0.6) disks.push({ ...disk, x: disk.x + across[0] * shift, y: disk.y + across[1] * shift });
   });
   for (let v = 0; v < mesh.count; v++) {
     if (owner[v] || dot(mesh.normals.subarray(v * 3, v * 3 + 3), up) < -0.3) continue;
@@ -738,21 +920,36 @@ function fillCrowns(mesh, local, owner, up, grown, crowns) {
 // ---- all of it ------------------------------------------------------------------
 
 /**
- * @param positions unindexed triangles of one jaw's scan
- * @returns {{
- *   jaw, up, region: Uint8Array,            // per corner: 0 = gum, n = regions[n-1]
- *   regions: { center, fdi }[],
- *   teeth: { [fdi]: [mesialPoint, distalPoint] }
- * }}
+ * Local coordinates: x and y in the plane across `up`, h along it. x runs the way the jaw
+ * itself is longest, so that nothing here depends on how the file happens to lie.
  */
-export function findToothRegions(positions, { jaw = 'upper', flip = false } = {}) {
-  const mesh = weld(positions);
-  const hollow = hollowness(mesh);
-  let up = biteDirection(mesh, hollow);
-  if (flip) up = up.map((c) => -c);
-
-  // Local coordinates: x and y in the biting plane, h towards the biting side.
-  const e1 = normalize(cross(Math.abs(up[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], up));
+function frame(mesh, up) {
+  const { count, vertices, areas, area } = mesh;
+  const a = normalize(cross(Math.abs(up[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], up));
+  const b = cross(up, a);
+  const flat = new Float32Array(count * 2);
+  const center = [0, 0];
+  for (let v = 0; v < count; v++) {
+    const p = vertices.subarray(v * 3, v * 3 + 3);
+    flat[v * 2] = dot(p, a);
+    flat[v * 2 + 1] = dot(p, b);
+    center[0] += (flat[v * 2] * areas[v]) / area;
+    center[1] += (flat[v * 2 + 1] * areas[v]) / area;
+  }
+  let [xx, yy, xy] = [0, 0, 0];
+  for (let v = 0; v < count; v++) {
+    const x = flat[v * 2] - center[0];
+    const y = flat[v * 2 + 1] - center[1];
+    xx += x * x * areas[v];
+    yy += y * y * areas[v];
+    xy += x * y * areas[v];
+  }
+  const angle = Math.atan2(2 * xy, xx - yy) / 2;
+  // Of the two ways along that line, the one the surface reaches further out to.
+  let lean = 0;
+  for (let v = 0; v < count; v++) lean += ((flat[v * 2] - center[0]) * Math.cos(angle) + (flat[v * 2 + 1] - center[1]) * Math.sin(angle)) ** 3 * areas[v];
+  const turn = lean < 0 ? angle + Math.PI : angle;
+  const e1 = a.map((c, k) => c * Math.cos(turn) + b[k] * Math.sin(turn));
   const e2 = cross(up, e1);
   const local = new Float32Array(mesh.count * 3);
   for (let v = 0; v < mesh.count; v++) {
@@ -761,6 +958,94 @@ export function findToothRegions(positions, { jaw = 'upper', flip = false } = {}
     local[v * 3 + 1] = dot(p, e2);
     local[v * 3 + 2] = dot(p, up);
   }
+  return { e1, e2, local };
+}
+
+/** The scan without the small loose scraps floating about it, or null if it has none. */
+function withoutScraps(mesh) {
+  const { count, areas, start, neighbors, index, vertices } = mesh;
+  const piece = new Int32Array(count).fill(-1);
+  const sizes = [];
+  const stack = [];
+  for (let seed = 0; seed < count; seed++) {
+    if (piece[seed] >= 0) continue;
+    let area = 0;
+    piece[seed] = sizes.length;
+    stack.push(seed);
+    while (stack.length) {
+      const v = stack.pop();
+      area += areas[v];
+      for (let e = start[v]; e < start[v + 1]; e++) {
+        const u = neighbors[e];
+        if (piece[u] < 0) {
+          piece[u] = sizes.length;
+          stack.push(u);
+        }
+      }
+    }
+    sizes.push(area);
+  }
+  const scrap = sizes.map((area) => area < SCRAP && area < mesh.area * 0.02);
+  if (!scrap.some(Boolean) || scrap.every(Boolean)) return null;
+  const corners = [];
+  for (let c = 0; c < index.length; c++) if (!scrap[piece[index[c]]]) corners.push(c);
+  const positions = new Float32Array(corners.length * 3);
+  corners.forEach((c, i) => positions.set(vertices.subarray(index[c] * 3, index[c] * 3 + 3), i * 3));
+  return { positions, corners };
+}
+
+/**
+ * The plane the biting tips lie on, which widths are measured parallel to: its normal,
+ * or `up` unchanged when there are too few teeth to say.
+ */
+function occlusalNormal(mesh, grown, up) {
+  if (grown.length < 6) return up;
+  const tips = grown.map(({ vertices }) => {
+    let tip = vertices[0];
+    let best = -Infinity;
+    for (const v of vertices) {
+      const h = dot(mesh.vertices.subarray(v * 3, v * 3 + 3), up);
+      if (h > best) {
+        best = h;
+        tip = v;
+      }
+    }
+    return mesh.vertices.subarray(tip * 3, tip * 3 + 3);
+  });
+  const mean = [0, 1, 2].map((k) => tips.reduce((sum, p) => sum + p[k], 0) / tips.length);
+  const spread = [0, 1, 2].map((i) => [0, 1, 2].map((j) => tips.reduce((sum, p) => sum + (p[i] - mean[i]) * (p[j] - mean[j]), 0)));
+  let normal = flattestAxis(spread);
+  if (dot(normal, up) < 0) normal = normal.map((c) => -c);
+  // Far from where the scan says the biting side is, the tips were not all teeth.
+  return dot(normal, up) > Math.cos((15 * Math.PI) / 180) ? normal : up;
+}
+
+/**
+ * @param positions unindexed triangles of one jaw's scan
+ * @returns {{
+ *   jaw, up, region: Uint8Array,            // per corner: 0 = gum, n = regions[n-1]
+ *   regions: { center, fdi }[],
+ *   teeth: { [fdi]: [mesialPoint, distalPoint] }
+ * }}
+ */
+export function findToothRegions(positions, options = {}) {
+  const whole = weld(positions);
+  const clean = withoutScraps(whole);
+  if (!clean) return analyse(whole, options);
+  const found = analyse(weld(clean.positions), options);
+  const region = new Uint8Array(positions.length / 3);
+  clean.corners.forEach((c, i) => {
+    region[c] = found.region[i];
+  });
+  return { ...found, region };
+}
+
+function analyse(mesh, { jaw = 'upper', flip = false }) {
+  const hollow = hollowness(mesh);
+  let up = biteDirection(mesh, hollow);
+  if (flip) up = up.map((c) => -c);
+
+  let { e1, e2, local } = frame(mesh, up);
   // The height most crown tips reach.
   const heights = [];
   for (let v = 0; v < mesh.count; v += 7) heights.push(local[v * 3 + 2]);
@@ -797,14 +1082,40 @@ export function findToothRegions(positions, { jaw = 'upper', flip = false } = {}
     for (let n = 8; n >= 1; n--) if (byNumber.has(quadrants[0] * 10 + n)) row.push(quadrants[0] * 10 + n);
     for (let n = 1; n <= 8; n++) if (byNumber.has(quadrants[1] * 10 + n)) row.push(quadrants[1] * 10 + n);
     const piece = (number) => (number ? byNumber.get(number) + 1 : 0);
-    const measure = () =>
-      row.map((fdi, position) => {
+    const measure = () => {
+      // The triangles of each piece: those with at least two corners in it.
+      const faces = grown.map(() => []);
+      for (let t = 0; t < mesh.index.length; t += 3) {
+        const [a, b, c] = [owner[mesh.index[t]], owner[mesh.index[t + 1]], owner[mesh.index[t + 2]]];
+        const o = a === b || a === c ? a : b === c ? b : 0;
+        if (o) faces[o - 1].push(t);
+      }
+      return row.map((fdi, position) => {
         // The neighbour towards the middle line comes first.
         const step = Math.floor(fdi / 10) === quadrants[0] ? 1 : -1;
-        return ends(mesh, local, owner, grown, piece(fdi), piece(row[position + step]), piece(row[position - step]));
+        return ends(mesh, local, owner, grown, faces[piece(fdi) - 1], piece(fdi), piece(row[position + step]), piece(row[position - step]), fdi % 10);
       });
+    };
     // Measured once to know each crown's outline, and again once that is filled.
-    fillCrowns(mesh, local, owner, up, grown, measure().map((points, i) => ({ index: piece(row[i]), points })));
+    fillCrowns(mesh, local, owner, up, grown, measure().map((points, i) => ({ index: piece(row[i]), points, back: row[i] % 10 >= 4 })));
+
+    // Widths are taken parallel to the plane the biting tips themselves lie on.
+    const level = occlusalNormal(mesh, row.map((fdi) => grown[piece(fdi) - 1]), up);
+    if (level !== up) {
+      up = level;
+      ({ e1, e2, local } = frame(mesh, up));
+      for (const tooth of grown) {
+        const sum = [0, 0, 0];
+        let area = 0;
+        tooth.top = -Infinity;
+        for (const v of tooth.vertices) {
+          area += mesh.areas[v];
+          for (let k = 0; k < 3; k++) sum[k] += local[v * 3 + k] * mesh.areas[v];
+          tooth.top = Math.max(tooth.top, local[v * 3 + 2]);
+        }
+        if (area) tooth.center = sum.map((c) => c / area);
+      }
+    }
     const point = ([x, y, h]) => [0, 1, 2].map((k) => e1[k] * x + e2[k] * y + up[k] * h);
     measure().forEach(([a, b], i) => {
       teeth[row[i]] = [point(a), point(b)];
@@ -813,8 +1124,8 @@ export function findToothRegions(positions, { jaw = 'upper', flip = false } = {}
 
   const region = new Uint8Array(mesh.index.length);
   for (let c = 0; c < mesh.index.length; c++) region[c] = owner[mesh.index[c]];
-  const regions = pieces.map((piece, i) => ({
-    center: [0, 1, 2].map((k) => e1[k] * piece.center[0] + e2[k] * piece.center[1] + up[k] * piece.center[2]),
+  const regions = grown.map((tooth, i) => ({
+    center: [0, 1, 2].map((k) => e1[k] * tooth.center[0] + e2[k] * tooth.center[1] + up[k] * tooth.center[2]),
     fdi: numbers[i],
   }));
   return { jaw, up, region, regions, teeth };

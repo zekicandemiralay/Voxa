@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { colorByTooth, findToothRegions, guessJaw, jawFiles, toothWidth, unusualWidth } from '../src/core/teeth.js';
-import { ARCH_ORDER, GROUPS, bolton, shiftNumbers } from '../src/core/bolton.js';
+import { ARCH_ORDER, CHART_ORDER, GROUPS, automaticEnds, bolton, boltonCsv, sameEnds, shiftNumbers, stepTooth } from '../src/core/bolton.js';
 import { makeJaw } from './helpers/jaw.js';
 
 const numbers = (object) => Object.keys(object).map(Number).sort((a, b) => a - b);
@@ -12,7 +12,7 @@ function compare(found, jaw) {
   const errors = numbers(jaw.widths).map((fdi) => toothWidth(found.teeth[fdi], found.up) - jaw.widths[fdi]);
   const worst = Math.max(...errors.map(Math.abs));
   const mean = errors.reduce((a, b) => a + Math.abs(b), 0) / errors.length;
-  assert.ok(worst < 0.9 && mean < 0.35, `widths off by up to ${worst.toFixed(2)} mm (mean ${mean.toFixed(2)})`);
+  assert.ok(worst < 0.6 && mean < 0.3, `widths off by up to ${worst.toFixed(2)} mm (mean ${mean.toFixed(2)})`);
   // What the analysis is for: the ratio of one jaw's widths to the other's must not lean.
   const sum = (widths) => widths.reduce((a, b) => a + b, 0);
   const front = numbers(jaw.widths).filter((fdi) => fdi % 10 <= 3);
@@ -37,7 +37,14 @@ test('the way the scan lies makes no difference', () => {
     const [x, y, z] = jaw.positions.subarray(i, i + 3);
     turned.set([z + 40, x - 3, y + 12], i);
   }
-  compare(findToothRegions(turned, { jaw: 'lower' }), jaw);
+  const found = findToothRegions(turned, { jaw: 'lower' });
+  compare(found, jaw);
+  // Not merely close to the truth both ways: the same numbers.
+  const level = findToothRegions(jaw.positions, { jaw: 'lower' });
+  for (const fdi of numbers(jaw.widths)) {
+    const apart = toothWidth(found.teeth[fdi], found.up) - toothWidth(level.teeth[fdi], level.up);
+    assert.ok(Math.abs(apart) < 0.05, `${fdi} changes by ${apart.toFixed(2)} mm when the scan is turned`);
+  }
 });
 
 test('teeth joined by a thin bridge are still told apart', () => {
@@ -48,6 +55,41 @@ test('teeth joined by a thin bridge are still told apart', () => {
     const off = toothWidth(found.teeth[fdi], found.up) - jaw.widths[fdi];
     assert.ok(Math.abs(off) < 0.9, `${fdi} is off by ${off.toFixed(2)} mm`);
   }
+});
+
+/** How far each tooth's measured width is from the truth. */
+function errors(options) {
+  const jaw = makeJaw(options);
+  const found = findToothRegions(jaw.positions, { jaw: options.jaw });
+  assert.deepEqual(numbers(found.teeth), numbers(jaw.widths));
+  return Object.fromEntries(numbers(jaw.widths).map((fdi) => [fdi, toothWidth(found.teeth[fdi], found.up) - jaw.widths[fdi]]));
+}
+
+function within(off, teeth, limit) {
+  for (const fdi of teeth) assert.ok(Math.abs(off[fdi]) < limit, `${fdi} is off by ${off[fdi].toFixed(2)} mm`);
+}
+
+test('a turned tooth is measured along itself, not along the arch', () => {
+  // Measured along the arch these read up to 1.3 mm too wide.
+  within(errors({ jaw: 'upper', rotated: { 11: 25, 22: -20, 14: 30, 26: 15 } }), [11, 22, 14, 26], 0.8);
+  within(errors({ jaw: 'upper', rotated: { 17: 25, 27: -25 } }), [17, 27], 0.5);
+  within(errors({ jaw: 'lower', rotated: { 37: -25, 47: 25 } }), [37, 47], 0.5);
+});
+
+test('ragged material sticking out of a tooth is not measured', () => {
+  // Each of these tongues reaches 1.2 mm beyond its tooth, into the gap behind it.
+  within(errors({ jaw: 'upper', flaps: { 13: 1.2, 15: 1.2 }, missing: [14, 16] }), [13, 15], 0.35);
+  within(errors({ jaw: 'lower', flaps: { 33: 1.2, 45: 1.2 }, missing: [34, 46] }), [33, 45], 0.35);
+});
+
+test('loose scraps floating above the teeth change nothing', () => {
+  const plain = makeJaw({ jaw: 'upper' });
+  const littered = makeJaw({ jaw: 'upper', debris: [14, 16] });
+  assert.ok(littered.positions.length > plain.positions.length);
+  const [a, b] = [plain, littered].map((jaw) => findToothRegions(jaw.positions, { jaw: 'upper' }));
+  assert.deepEqual(b.teeth, a.teeth);
+  assert.equal(b.region.length, littered.positions.length / 3, 'every corner still has its colour');
+  assert.ok(b.region.subarray(plain.positions.length / 3).every((n) => n === 0), 'and the scraps none');
 });
 
 test('a missing tooth leaves its number free', () => {
@@ -132,6 +174,50 @@ test('renumbering a tooth and everything behind it', () => {
   assert.equal(shiftNumbers({ 18: 'a' }, 18, 1), null, 'there is no ninth tooth');
   assert.equal(shiftNumbers({ 11: 'a' }, 11, -1), null);
   assert.equal(shiftNumbers(teeth, 31, 1), null);
+});
+
+test('stepping through the teeth in the order a mouth is charted', () => {
+  assert.equal(CHART_ORDER.length, 32);
+  assert.deepEqual([CHART_ORDER[0], CHART_ORDER[15], CHART_ORDER[16], CHART_ORDER[31]], [18, 28, 38, 48]);
+  const marked = (fdi) => [17, 11, 21, 37, 47].includes(fdi);
+  assert.equal(stepTooth(marked, null, 1), 17, 'the first');
+  assert.equal(stepTooth(marked, null, -1), 47, 'the last');
+  assert.equal(stepTooth(marked, 11, 1), 21);
+  assert.equal(stepTooth(marked, 21, 1), 37, 'on to the lower jaw');
+  assert.equal(stepTooth(marked, 47, 1), 17, 'and round');
+  assert.equal(stepTooth(marked, 17, -1), 47);
+  assert.equal(stepTooth(marked, 22, 1), 37, 'from a tooth that is not marked');
+  assert.equal(stepTooth(() => false, 11, 1), null);
+});
+
+test("the program's own ends are found again, whatever the tooth is numbered now", () => {
+  const proposals = { 11: [[0, 0, 0], [8, 0, 0]], 12: [[9, 0, 0], [15, 0, 0]] };
+  assert.equal(automaticEnds([[0.5, 0, 0], [9.5, 0, 0]], proposals), proposals[11], 'dragged a little');
+  assert.equal(automaticEnds(proposals[12], proposals), proposals[12]);
+  assert.equal(automaticEnds([[30, 0, 0], [36, 0, 0]], proposals), null, 'placed where nothing was found');
+  assert.ok(sameEnds(proposals[11], [[0, 0, 0.001], [8, 0, 0]]));
+  assert.ok(!sameEnds(proposals[11], [[0, 0, 0], [8.1, 0, 0]]));
+  assert.ok(!sameEnds(proposals[11], undefined));
+});
+
+test('the table for a spreadsheet', () => {
+  const widths = {};
+  for (const fdi of [...GROUPS.overall.upper, ...GROUPS.overall.lower]) widths[fdi] = fdi < 30 ? 8 : 7.6;
+  const automatic = { ...widths, 11: 8.4 };
+  delete automatic[12];
+  const keys = ['tooth', 'width', 'automatic', 'changed', 'yes', 'ratio', 'value', 'reference', 'excess', 'excessJaw', 'anterior', 'overall', 'upper', 'lower', 'note'];
+  const text = Object.fromEntries(keys.map((key) => [key, key]));
+  const turkish = boltonCsv({ widths, automatic, text: { ...text, note: 'a; "b"' }, decimal: ',' });
+  assert.ok(turkish.startsWith('\uFEFFtooth;width;automatic;changed\r\n'));
+  const lines = turkish.split('\r\n');
+  assert.equal(lines[1], '16;8,00;8,00;', 'in charting order, from the right');
+  assert.ok(lines.includes('11;8,00;8,40;yes'), 'a changed tooth');
+  assert.ok(lines.includes('12;8,00;;yes'), 'a tooth placed by hand');
+  assert.ok(lines.includes('anterior;95,0;77,2 ± 1,65;8,5;lower'));
+  assert.ok(lines.includes('"a; ""b"""'));
+  const english = boltonCsv({ widths: { 11: 8.5 }, automatic: { 11: 8.5 }, text });
+  assert.ok(english.includes('\r\n11,8.50,8.50,\r\n'));
+  assert.ok(english.includes('\r\noverall,,91.3 ± 1.91,,\r\n'), 'no ratio while teeth are missing');
 });
 
 test('a width far from usual is flagged', () => {

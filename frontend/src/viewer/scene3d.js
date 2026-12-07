@@ -145,16 +145,20 @@ export function createScene(container, { touch = false } = {}) {
     lookFrom(view.from, view.up);
   }
 
-  /** Frames everything as seen from a direction, with `up` towards the top of the screen. */
-  function lookFrom(from, up) {
+  /**
+   * Frames everything as seen from a direction, with `up` towards the top of the screen.
+   * With `focus`, closes in on a point: `half` mm from it to the nearer edge.
+   */
+  function lookFrom(from, up, focus) {
     const box = bounds();
     box.getCenter(center);
     radius = Math.max(1, box.getSize(new THREE.Vector3()).length() / 2) * 0.85;
+    if (focus) center.set(...focus.point);
     camera.up.set(...up);
     camera.position.set(...from).multiplyScalar(radius * 4).add(center);
     camera.near = 0.1;
     camera.far = radius * 12;
-    camera.zoom = 1;
+    camera.zoom = focus ? Math.max(1, (radius * 1.08) / focus.half) : 1;
     camera.lookAt(center);
     controls.target.copy(center);
     applyFrustum();
@@ -479,14 +483,44 @@ export function createScene(container, { touch = false } = {}) {
 
   // ---- reading back ----------------------------------------------------------------
 
-  /** The first surface under a screen position, as a world point, or null. */
-  function pick(clientX, clientY, { only } = {}) {
+  /** The line of sight through a screen position. */
+  function rayAt(clientX, clientY) {
     const rect = renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     const raycaster = new THREE.Raycaster();
     camera.updateMatrixWorld();
     raycaster.setFromCamera(ndc, camera);
     raycaster.layers.enableAll();
+    return raycaster;
+  }
+
+  /**
+   * For dragging a point over one mesh. Only the triangles within `reach` mm of where it
+   * starts are tried: all of them, on every movement of a finger, would be too slow.
+   * Returns (clientX, clientY) => the point on the surface there, or null.
+   */
+  function pickerNear(path, start, reach) {
+    const entry = meshes.get(path);
+    if (!entry) return () => null;
+    const { object, positions } = entry;
+    object.updateMatrixWorld(true);
+    const [x, y, z] = new THREE.Vector3(...start).applyMatrix4(object.matrixWorld.clone().invert()).toArray();
+    const near = [];
+    for (let t = 0; t < positions.length; t += 9) {
+      if (Math.hypot(positions[t] - x, positions[t + 1] - y, positions[t + 2] - z) < reach) {
+        for (let n = 0; n < 9; n++) near.push(positions[t + n]);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(near), 3));
+    const part = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    part.matrixWorld.copy(object.matrixWorld);
+    return (clientX, clientY) => rayAt(clientX, clientY).intersectObject(part, false)[0]?.point.toArray() || null;
+  }
+
+  /** The first surface under a screen position, as a world point, or null. */
+  function pick(clientX, clientY, { only } = {}) {
+    const raycaster = rayAt(clientX, clientY);
 
     let best = null;
     if (only !== 'volume') {
@@ -591,6 +625,7 @@ export function createScene(container, { touch = false } = {}) {
     reset,
     refit,
     pick,
+    pickerNear,
     project,
     facing,
     axesOnScreen,

@@ -63,7 +63,8 @@ input[type='range'] {
     @apply inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-edge bg-raised/90 px-2.5 py-1 text-xs text-slate-200 hover:border-slate-500 disabled:opacity-50;
   }
   .chip-on {
-    @apply border-accent bg-accent/20 text-accent;
+    /* Solid, because some chips float over the 3D view and bright teeth showed through. */
+    @apply border-accent bg-[#1c485b] text-accent;
   }
   .field,
   .field-sm {

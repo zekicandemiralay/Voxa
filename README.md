@@ -18,7 +18,7 @@ A DICOM and STL viewer for **Windows, macOS, Android and the web**: CT/MR/CBCT s
 | 3D | bone, teeth and skin surfaces, translucent volume, MIP, cut-away |
 | Dental | panoramic along an automatic or hand-drawn jaw arch, with cross-sections |
 | Jaws in a CT | separate the upper and lower jaw: show either, colour the teeth, save one jaw as STL. Automatic, from density and position |
-| Teeth on jaw scans | one colour and FDI number per tooth; Bolton anterior and overall ratios from an upper and a lower STL. Found from shape, and every tooth can be corrected by hand |
+| Teeth on jaw scans | one colour and FDI number per tooth; Bolton anterior and overall ratios from an upper and a lower STL. Found from shape; every tooth can be checked one by one and its ends dragged; widths and ratios save as a CSV table |
 | Surface scans | view STL; place a scan on the CT by matching points, fine-tune, see its outline on the slices; export the placed STL |
 | 2D series | X-ray, ultrasound clips and other image series |
 | Measuring | distance, angle, area with mean value, point value; saved with the case |

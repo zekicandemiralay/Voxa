@@ -1,11 +1,12 @@
-// Surface scans in 3D, with their teeth: plain or one colour per tooth, and
-// tapping the two ends of a tooth to correct it.
-import { useCallback, useMemo, useRef } from 'react';
+// Surface scans in 3D, with their teeth: plain or one colour per tooth. A tooth is
+// corrected by dragging either end, or by tapping both again.
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Percent } from 'lucide-react';
 import useViewer from './viewerStore';
 import Pane3D from './Pane3D';
-import { placeTooth, toothColor, toothColorArray, useDentition, useToothFinding } from './dental';
+import ToothBar from './ToothBar';
+import { closeTooth, dragTooth, dropTooth, placeTooth, toothColor, toothColorArray, useDentition, useToothFinding } from './dental';
 import { JAWS, colorByTooth } from '../core/teeth';
 import { add, scale } from '../core/vec';
 import { Spinner } from '../components/ui';
@@ -20,8 +21,9 @@ function useToothColors(dentition, meshes, on) {
       const positions = jaw.found && meshes[jaw.path]?.positions;
       if (!positions) continue;
       let entry = cache.current[jaw.path];
-      if (!entry || entry.positions !== positions || entry.found !== jaw.found || entry.teeth !== jaw.teeth) {
-        entry = cache.current[jaw.path] = { positions, found: jaw.found, teeth: jaw.teeth, colors: toothColorArray(colorByTooth(positions, jaw.found, jaw.teeth)) };
+      // Recoloured when a drag ends, not on every movement of it.
+      if (!entry || entry.positions !== positions || entry.found !== jaw.found || entry.teeth !== jaw.placed) {
+        entry = cache.current[jaw.path] = { positions, found: jaw.found, teeth: jaw.placed, colors: toothColorArray(colorByTooth(positions, jaw.found, jaw.placed)) };
       }
       out[jaw.path] = entry.colors;
     }
@@ -41,9 +43,23 @@ export default function ModelView({ models, space, onPanel }) {
   const look = useViewer((s) => s.look);
   const colors = useToothColors(dentition, meshes, detailed);
 
+  // While one tooth is being looked at, only its jaw is shown.
+  const editing = selected && JAWS.find((name) => dentition[name].path === selected.path && dentition[name].found);
+  const current = editing ? dentition[editing] : null;
+  const solo = pick?.path || current?.path;
+
+  // "Reset" also lets go of the tooth.
+  const resetCount = useViewer((s) => s.resetCount);
+  const seenReset = useRef(resetCount);
+  useEffect(() => {
+    if (seenReset.current === resetCount) return;
+    seenReset.current = resetCount;
+    useViewer.getState().set({ toothSelected: null, toothPick: null, toothDraft: null });
+  }, [resetCount]);
+
   const labels = [];
   const lines = [];
-  const shown = Object.values(dentition).filter((jaw) => jaw.found && (pick ? pick.path === jaw.path : meshes[jaw.path]?.visible));
+  const shown = Object.values(dentition).filter((jaw) => jaw.found && (solo ? solo === jaw.path : meshes[jaw.path]?.visible));
   for (const jaw of shown) {
     for (const [number, ends] of Object.entries(jaw.teeth)) {
       const fdi = Number(number);
@@ -82,6 +98,16 @@ export default function ModelView({ models, space, onPanel }) {
   );
   const markers = useMemo(() => (pick?.first ? [{ point: pick.first, color: '#fde68a', label: '1' }] : []), [pick]);
 
+  const ends = current && !pick ? current.teeth[selected.fdi] : null;
+  const handles = ends?.map((point, end) => ({
+    id: `tooth-end-${end}`,
+    point,
+    path: current.path,
+    label: t('bolton.end', { tooth: selected.fdi }),
+    onMove: (moved) => dragTooth(current.path, selected.fdi, ends.map((p, i) => (i === end ? moved : p))),
+    onEnd: (keep) => dropTooth(editing, current, selected.fdi, keep),
+  }));
+
   const busy = Object.values(dentition).some((jaw) => jaw.status === 'busy' && meshes[jaw.path]?.positions);
   const dental = Object.values(dentition).some((jaw) => jaw.path);
 
@@ -102,7 +128,7 @@ export default function ModelView({ models, space, onPanel }) {
 
   return (
     <div className="relative h-full">
-      <Pane3D meshPaths={paths} placed={false} space={space} colors={colors} labels={labels} lines={lines} markers={markers} solo={pick?.path} look={look} extra={extra} onPick={picking ? onPick : undefined} only={picking ? 'mesh' : undefined} />
+      <Pane3D meshPaths={paths} placed={false} space={space} colors={colors} labels={labels} lines={lines} markers={markers} handles={handles} solo={solo} look={look} extra={extra} onPick={picking ? onPick : undefined} only={picking ? 'mesh' : undefined} />
       {picking && (
         <div className="absolute inset-x-2 bottom-2 mx-auto flex w-fit max-w-[calc(100%-1rem)] items-center gap-3 rounded-lg bg-black/80 px-3 py-2 text-sm" data-testid="tooth-pick">
           <span>{t(pick.first ? 'teeth.pickSecond' : 'teeth.pickFirst', { tooth: pick.fdi })}</span>
@@ -111,6 +137,7 @@ export default function ModelView({ models, space, onPanel }) {
           </button>
         </div>
       )}
+      {current && !picking && <ToothBar dentition={dentition} jaw={current} fdi={selected.fdi} onClose={closeTooth} />}
       {busy && !picking && (
         <div className="pointer-events-none absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg bg-black/70 px-3 py-1.5 text-xs" data-testid="teeth-busy">
           <Spinner className="!h-4 !w-4" />

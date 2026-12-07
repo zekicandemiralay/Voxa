@@ -165,7 +165,7 @@ async function bolton(browser, server, watch) {
     for (const [fdi, width] of Object.entries(jaw.widths)) worst = Math.max(worst, Math.abs(Number(await cell(fdi)) - width));
   }
   console.log(`     worst tooth width error: ${worst.toFixed(2)} mm`);
-  assert.ok(worst < 1.2, `a width is ${worst} mm off`);
+  assert.ok(worst < 0.8, `a width is ${worst} mm off`);
   const sum = (jaw, last) => Object.entries(jaw.widths).filter(([fdi]) => fdi % 10 <= last).reduce((total, [, width]) => total + width, 0);
   for (const [id, last] of [['anterior', 3], ['overall', 6]]) {
     const truth = (sum(jaws.lower, last) / sum(jaws.upper, last)) * 100;
@@ -219,6 +219,102 @@ async function bolton(browser, server, watch) {
   await h.click('[role=dialog] button[type=submit]');
   await page.waitForFunction((value) => document.querySelector('[data-testid=tooth-11]').textContent.slice(2) === value, { timeout: 10000 }, before.toFixed(1));
 
+  step('an end of a tooth is dragged: width and ratio follow, saved when let go, and undone');
+  await h.click('[data-testid=tooth-11]');
+  await h.wait('[data-testid=tooth-end-1]');
+  await sleep(500);
+  const shownWidth = async () => Number(/· ([\d.]+) mm/.exec(await h.text('[data-testid=tooth-current]'))[1]);
+  const middleOf = async (id) => {
+    const area = await h.box(`[data-testid=${id}]`);
+    return [area.x + area.width / 2, area.y + area.height / 2];
+  };
+  const [from, to] = [await middleOf('tooth-end-0'), await middleOf('tooth-end-1')];
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  assert.ok(length > 120, `close up, the tooth should be large on screen: ${length.toFixed(0)} px`);
+  const widthWas = await shownWidth();
+  const ratioWas = await ratio('anterior');
+  // Out along the line by a fifth of its length: the width grows by as much.
+  const further = [to[0] + (to[0] - from[0]) * 0.2, to[1] + (to[1] - from[1]) * 0.2];
+  await page.mouse.move(...to);
+  await page.mouse.down();
+  await page.mouse.move(...further, { steps: 8 });
+  await sleep(300);
+  const while_ = await shownWidth();
+  assert.ok(Math.abs(while_ - widthWas * 1.2) < 0.4, `dragged a fifth further: ${widthWas} became ${while_}`);
+  assert.ok((await ratio('anterior')) < ratioWas, 'a wider upper tooth lowers the ratio');
+  assert.equal((await saved())[0][1].points, null, 'nothing is saved during the drag');
+  await h.shot('28b-tooth-dragging');
+  await page.mouse.up();
+  await sleep(500);
+  assert.ok((await saved())[0][1].points[11], 'saved once let go');
+  assert.ok(Math.abs((await shownWidth()) - while_) < 0.011);
+  assert.equal(Number(await cell(11)), Number(while_.toFixed(1)));
+  await h.click('[data-testid=tooth-undo]');
+  await sleep(500);
+  assert.equal(await shownWidth(), widthWas);
+  assert.equal((await saved())[0][1].points, null, 'undone back to the automatic teeth');
+  assert.equal(await ratio('anterior'), ratioWas);
+
+  step("the program's own measurement stays beside a changed one, and the table is saved");
+  await h.click('[data-testid=tooth-11]');
+  await h.wait('[data-testid=tooth-end-1]');
+  await sleep(500);
+  assert.equal(await page.$('[data-testid=tooth-own]'), null, 'nothing to compare before a change');
+  const [start, end] = [await middleOf('tooth-end-0'), await middleOf('tooth-end-1')];
+  await page.mouse.move(...end);
+  await page.mouse.down();
+  await page.mouse.move(end[0] + (end[0] - start[0]) * 0.2, end[1] + (end[1] - start[1]) * 0.2, { steps: 8 });
+  await page.mouse.up();
+  await sleep(500);
+  const widened = await shownWidth();
+  assert.ok((await h.text('[data-testid=tooth-own]')).includes(widthWas.toFixed(2)));
+  await h.shot('28d-tooth-changed');
+  const cdp = await browser.target().createCDPSession();
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DOWNLOADS, browserContextId: context.id });
+  await h.click('[data-testid=bolton-save]');
+  const table = join(DOWNLOADS, 'voxa-bolton.csv');
+  for (let i = 0; i < 50 && !existsSync(table); i++) await sleep(100);
+  const csv = readFileSync(table, 'utf8');
+  assert.equal(csv.charCodeAt(0), 0xfeff, 'marked as UTF-8 for spreadsheets');
+  assert.ok(csv.slice(1).startsWith('Diş (FDI);Genişlik (mm);'), csv.slice(0, 60));
+  const rows = csv.split(/\r?\n/);
+  const comma = (value) => value.toFixed(2).replace('.', ',');
+  assert.equal(rows.find((line) => line.startsWith('11;')), `11;${comma(widened)};${comma(widthWas)};evet`);
+  assert.equal(rows.filter((line) => /^\d\d;/.test(line)).length, 28);
+  assert.match(csv, /tıbbi cihaz/);
+  await h.click('[data-testid=tooth-restore]');
+  await sleep(500);
+  assert.equal(await page.$('[data-testid=tooth-own]'), null);
+  assert.equal(await shownWidth(), widthWas);
+  assert.equal((await saved())[0][1].points, null, 'and the jaw is automatic again');
+
+  step('stepping from tooth to tooth');
+  const current = async () => (await h.text('[data-testid=tooth-current]')).slice(0, 2);
+  await h.click('[data-testid=tooth-next]');
+  assert.equal(await current(), '21');
+  await h.click('[data-testid=tooth-prev]');
+  assert.equal(await current(), '11');
+  await page.keyboard.press('ArrowLeft');
+  await sleep(150);
+  assert.equal(await current(), '12');
+  await page.keyboard.press('ArrowRight');
+  await sleep(150);
+  assert.equal(await current(), '11');
+  await page.keyboard.press('Escape');
+  await sleep(150);
+  assert.equal(await page.$('[data-testid=tooth-bar]'), null);
+  assert.equal(await page.$('[data-testid=tooth-end-0]'), null);
+  await h.click('[data-testid=check-teeth]');
+  await sleep(500);
+  assert.equal(await current(), '17', 'starts at one end of the upper jaw');
+  await h.click('[data-testid=tooth-prev]');
+  assert.equal(await current(), '47', 'and goes round to the lower jaw');
+  await sleep(600);
+  await h.shot('28c-tooth-by-tooth');
+  await h.click('[data-testid=tooth-close]');
+  await sleep(200);
+  assert.equal(await page.$('[data-testid=tooth-bar]'), null);
+
   step('renumbering, removing a tooth, and that it is remembered');
   await h.click('[data-testid=tooth-17]');
   await h.click('[data-testid=renumber-up]');
@@ -270,6 +366,32 @@ async function bolton(browser, server, watch) {
   await p.shot('31-phone-pick');
   await p.click('[data-testid=tooth-pick] button');
   await p.wait('[data-testid=side-panel]');
+
+  step('on a phone, an end of a tooth is dragged with a finger');
+  await p.click('[data-testid=check-teeth]');
+  await phone.waitForFunction(() => !document.querySelector('[data-testid=side-panel]'), { timeout: 5000 });
+  await p.wait('[data-testid=tooth-end-1]');
+  await sleep(600);
+  const bar = await p.box('[data-testid=tooth-bar]');
+  assert.ok(bar.x >= 0 && bar.x + bar.width <= 390 && bar.y + bar.height <= 780, `the tooth bar fits the screen: ${JSON.stringify(bar)}`);
+  const width = async () => Number(/· ([\d.]+) mm/.exec(await p.text('[data-testid=tooth-current]'))[1]);
+  const spot = async (id) => {
+    const area = await p.box(`[data-testid=${id}]`);
+    return [area.x + area.width / 2, area.y + area.height / 2];
+  };
+  const [one, two] = [await spot('tooth-end-0'), await spot('tooth-end-1')];
+  const first = await width();
+  const out = (share) => [two[0] + (two[0] - one[0]) * share, two[1] + (two[1] - one[1]) * share];
+  await phone.touchscreen.touchStart(...two);
+  for (const share of [0.05, 0.1, 0.15]) await phone.touchscreen.touchMove(...out(share));
+  await phone.touchscreen.touchEnd();
+  await sleep(500);
+  const wider = await width();
+  assert.ok(wider > first * 1.08 && wider < first * 1.22, `dragged 15 % further: ${first} became ${wider}`);
+  await p.shot('31b-phone-drag');
+  await p.click('[data-testid=tooth-undo]');
+  await sleep(300);
+  assert.equal(await width(), first);
   await context.close();
 }
 

@@ -7,6 +7,7 @@ import useSettings from '../store/settingsStore';
 import { createScene } from './scene3d';
 import { presetsFor3d, rendering } from './presets3d';
 import JawControls from './JawControls';
+import DragHandle from './DragHandle';
 import { drawnParts } from './jaws';
 import { Spinner, Menu, MenuItem, toast } from '../components/ui';
 import { saveBlob, safeName } from '../lib/saveFile';
@@ -28,10 +29,13 @@ const TAP_MOVE = 6;
  * @param labels       [{ id, point, text, active, onClick, normal? }] tags that follow the model
  * @param lines        [{ id, points, color, strong, normal? }] drawn over the model
  *                     (with `normal`, a tag or line is left out while that direction faces away)
- * @param look         { from, up, at }: look from a direction (each new `at` once)
+ * @param handles      [{ id, point, path, label, onMove(point), onEnd(moved) }] points that can
+ *                     be dragged over the mesh `path`
+ * @param look         { from, up, focus?, at }: look from a direction; { fit, at }: frame
+ *                     everything again (each new `at` once)
  * @param extra        more controls for the top right corner
  */
-export default function Pane3D({ showVolume = false, meshPaths = [], placed = true, onPick, markers, onDouble, toolbar = true, space, only, renderOverride, colors, solo, labels, lines, look, extra }) {
+export default function Pane3D({ showVolume = false, meshPaths = [], placed = true, onPick, markers, onDouble, toolbar = true, space, only, renderOverride, colors, solo, labels, lines, handles, look, extra }) {
   const { t } = useTranslation();
   const holder = useRef(null);
   const scene = useRef(null);
@@ -138,7 +142,9 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
 
   // After the effect above, so the framing takes in what is now visible.
   useEffect(() => {
-    if (look) scene.current?.lookFrom(look.from, look.up);
+    if (!look) return;
+    if (look.fit) scene.current?.refit();
+    else scene.current?.lookFrom(look.from, look.up, look.focus);
   }, [look?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const done = annotations.filter((a) => !a.del && a.space === spaceId);
@@ -287,6 +293,9 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
             </button>
           );
         })}
+
+      {/* After the tags, so that an end under a tag can still be taken hold of. */}
+      {api && !measuring && handles?.map((handle) => <DragHandle key={handle.id} api={api} handle={handle} />)}
 
       {axes && showVolume && (
         <svg className="pointer-events-none absolute bottom-2 left-2" width="72" height="72" viewBox="-36 -36 72 72">

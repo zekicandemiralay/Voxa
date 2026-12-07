@@ -18,6 +18,22 @@ export const ARCH_ORDER = {
   lower: [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38],
 };
 
+/** Every tooth in the order a mouth is charted: 18 to 28 above, then 38 to 48 below. */
+export const CHART_ORDER = [...ARCH_ORDER.upper, ...[...ARCH_ORDER.lower].reverse()];
+
+/**
+ * The next tooth for which `marked(fdi)` holds, going round the mouth from `fdi`
+ * (without one: the first, or the last when going backwards). Null if none is marked.
+ */
+export function stepTooth(marked, fdi, delta) {
+  let at = fdi ? CHART_ORDER.indexOf(Number(fdi)) : delta > 0 ? -1 : 0;
+  for (let n = 0; n < CHART_ORDER.length; n++) {
+    at = (at + delta + CHART_ORDER.length) % CHART_ORDER.length;
+    if (marked(CHART_ORDER[at])) return CHART_ORDER[at];
+  }
+  return null;
+}
+
 /**
  * @param widths { [fdi]: mm } of both jaws together
  * @returns {{anterior, overall}} each { missing: fdi[], upper, lower, ratio, excess: {jaw, mm} | null }
@@ -39,6 +55,60 @@ export function bolton(widths) {
     out[name] = { missing, upper, lower, ratio, excess, mean: group.mean, sd: group.sd };
   }
   return out;
+}
+
+/** Whether two pairs of ends are the same, as far as anyone can tell. */
+export const sameEnds = (a, b) => !!a && !!b && a.every((p, i) => p.every((c, k) => Math.abs(c - b[i][k]) < 0.002));
+
+const SAME_PLACE = 2.6; // mm between middles: nearer than any two teeth are
+
+/**
+ * The ends the program itself proposed for the tooth whose ends are now `ends`, whatever
+ * number it gave it: the proposal lying where this one lies. Null for a tooth it did not find.
+ */
+export function automaticEnds(ends, proposals) {
+  const middle = ([a, b]) => a.map((c, k) => (c + b[k]) / 2);
+  const here = middle(ends);
+  let best = null;
+  let nearest = SAME_PLACE;
+  for (const proposal of Object.values(proposals)) {
+    const apart = Math.hypot(...middle(proposal).map((c, k) => c - here[k]));
+    if (apart < nearest) {
+      nearest = apart;
+      best = proposal;
+    }
+  }
+  return best;
+}
+
+/**
+ * The analysis as a table for a spreadsheet: a row per marked tooth, with the program's own
+ * measurement beside it, then the ratios. `widths` and `automatic` are { [fdi]: mm }.
+ * `text` holds the names; `decimal` is ',' where spreadsheets expect a comma, and then
+ * the columns are separated by semicolons.
+ */
+export function boltonCsv({ widths, automatic, text, decimal = '.' }) {
+  const separator = decimal === ',' ? ';' : ',';
+  const number = (value, places = 2) => (Number.isFinite(value) ? value.toFixed(places).replace('.', decimal) : '');
+  const cell = (value) => {
+    const s = String(value);
+    return s.includes(separator) || s.includes('"') ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const rows = [[text.tooth, text.width, text.automatic, text.changed]];
+  for (const fdi of CHART_ORDER) {
+    if (!(widths[fdi] > 0)) continue;
+    const own = automatic[fdi];
+    rows.push([fdi, number(widths[fdi]), number(own), own === undefined || Math.abs(own - widths[fdi]) >= 0.005 ? text.yes : '']);
+  }
+  rows.push([], [text.ratio, text.value, text.reference, text.excess, text.excessJaw]);
+  const result = bolton(widths);
+  for (const id of Object.keys(GROUPS)) {
+    const { ratio, mean, sd, excess } = result[id];
+    rows.push([text[id], number(ratio, 1), `${number(mean, 1)} ± ${number(sd)}`, excess ? number(excess.mm, 1) : '', excess ? text[excess.jaw] : '']);
+  }
+  rows.push([], [text.note]);
+  // The mark at the start tells spreadsheets the letters are UTF-8.
+  return `\uFEFF${rows.map((row) => row.map(cell).join(separator)).join('\r\n')}\r\n`;
 }
 
 /**

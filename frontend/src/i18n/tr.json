@@ -366,7 +366,30 @@
     "excess_upper": "Üst dişlerde fazlalık: {{mm}} mm",
     "excess_lower": "Alt dişlerde fazlalık: {{mm}} mm",
     "missing": "İşaretli değil: {{teeth}}",
-    "unusual": "Sarı yazılan genişlikler o diş için alışılmadık. Kontrol edin."
+    "unusual": "Sarı yazılan genişlikler o diş için alışılmadık. Kontrol edin.",
+    "end": "{{tooth}} numaralı dişin ucu: sürükleyin",
+    "dragHint": "Modelin üzerindeki iki halkayı sürükleyerek uçları ayarlayabilirsiniz.",
+    "checkEach": "Dişleri tek tek kontrol et",
+    "previous": "Önceki diş",
+    "next": "Sonraki diş",
+    "undo": "Geri al",
+    "close": "Kapat",
+    "own": "Programın ölçümü: {{mm}} mm",
+    "restore": "Ona dön",
+    "saveTable": "Tabloyu kaydet (CSV)"
+  },
+  "boltonTable": {
+    "tooth": "Diş (FDI)",
+    "width": "Genişlik (mm)",
+    "automatic": "Programın ölçümü (mm)",
+    "changed": "Elle değiştirildi",
+    "yes": "evet",
+    "ratio": "Oran",
+    "value": "Değer (%)",
+    "reference": "Referans (%)",
+    "excess": "Fazlalık (mm)",
+    "excessJaw": "Fazlalık olan çene",
+    "note": "Voxa onaylı bir tıbbi cihaz değildir. Ölçümleri kullanmadan önce her dişi kontrol edin."
   },
   "jaws": {
     "short": "Çeneler",
