@@ -18,7 +18,11 @@ services:
       - MAX_USER_BYTES=${MAX_USER_BYTES:-0}
     restart: unless-stopped
     networks:
-      - app-network
+      app-network:
+        # The name nginx uses. Plain "backend" is not safe: other apps' containers called
+        # "backend" are on quarcnet-shared too, and Docker may answer with one of those.
+        aliases:
+          - voxa-backend
 
   frontend:
     build:

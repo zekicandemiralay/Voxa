@@ -70,6 +70,9 @@ jobs:
           docker network create quarcnet-shared
           docker run -d --name quarc-auth --network quarcnet-shared -e JWT_SECRET node:22-alpine \
             node -e "require('http').createServer((q,r)=>{r.writeHead(401,{'content-type':'application/json'});r.end('{}')}).listen(3002)"
+          # Another app on the real server has a container called "backend" on this network.
+          # Our web server must still reach our own.
+          docker run -d --name other-app --network quarcnet-shared --network-alias backend node:22-alpine sleep 3600
 
       - name: Start
         run: docker compose up -d --build

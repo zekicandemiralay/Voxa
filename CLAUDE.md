@@ -30,5 +30,6 @@ npm run build --prefix frontend && npm test --prefix e2e && npm run sync --prefi
 
 - The Mac app sends server requests through `tauri-plugin-http` (`lib/serverFetch.js`) because WebKit drops cross-site cookies.
 - The backend refuses unknown `Origin`s; nginx and the Vite proxy must pass the `Host` header through unchanged.
+- nginx reaches our server as `voxa-backend`, never `backend`: other apps' `backend` containers share `quarcnet-shared`.
 - React detaches refs before passive-effect cleanups run: observers and async work must check `ref.current`.
 - Release: push tag `vX.Y.Z`. Secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`; key alias `voxa`.
