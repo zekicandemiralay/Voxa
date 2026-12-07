@@ -23,6 +23,13 @@ export function thresholds(meta, stats) {
   };
 }
 
+/** The densities jaw separation works with. */
+export function jawLevels(meta, stats) {
+  const t = thresholds(meta, stats);
+  const enamel = isCalibratedCt(meta, stats) ? 2000 : Math.max(stats.p995, t.teeth + 0.25 * (stats.p999 - t.teeth));
+  return { bone: t.bone, teeth: t.teeth, enamel };
+}
+
 /** Renderer settings for a preset; `shift` (-1..1) moves the threshold. */
 export function rendering(meta, stats, { preset, shift = 0, density = 0.35, clip }) {
   const t = thresholds(meta, stats);

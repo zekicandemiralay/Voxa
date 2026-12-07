@@ -6,6 +6,8 @@ import useViewer from './viewerStore';
 import useSettings from '../store/settingsStore';
 import { createScene } from './scene3d';
 import { presetsFor3d, rendering } from './presets3d';
+import JawControls from './JawControls';
+import { drawnParts } from './jaws';
 import { Spinner, Menu, MenuItem, toast } from '../components/ui';
 import { saveBlob, safeName } from '../lib/saveFile';
 import { isTouchDevice } from '../lib/platform';
@@ -21,8 +23,15 @@ const TAP_MOVE = 6;
  * @param placed       apply the saved alignment to the meshes
  * @param onPick       (worldPoint, hit) replaces measuring (used while aligning)
  * @param markers      [{ point, color, label }]
+ * @param colors       { [path]: RGB bytes per corner } drawn instead of the single colour
+ * @param solo         show only this mesh for the moment
+ * @param labels       [{ id, point, text, active, onClick, normal? }] tags that follow the model
+ * @param lines        [{ id, points, color, strong, normal? }] drawn over the model
+ *                     (with `normal`, a tag or line is left out while that direction faces away)
+ * @param look         { from, up, at }: look from a direction (each new `at` once)
+ * @param extra        more controls for the top right corner
  */
-export default function Pane3D({ showVolume = false, meshPaths = [], placed = true, onPick, markers, onDouble, toolbar = true, space, only, renderOverride }) {
+export default function Pane3D({ showVolume = false, meshPaths = [], placed = true, onPick, markers, onDouble, toolbar = true, space, only, renderOverride, colors, solo, labels, lines, look, extra }) {
   const { t } = useTranslation();
   const holder = useRef(null);
   const scene = useRef(null);
@@ -49,6 +58,9 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
   renderRef.current = render;
   const annotations = useViewer((s) => s.annotations);
   const resetCount = useViewer((s) => s.resetCount);
+  const separation = useViewer((s) => (s.jaws?.seriesId === s.seriesId ? s.jaws?.result : null));
+  const jawShow = useViewer((s) => s.jawShow);
+  const jawColors = useViewer((s) => s.jawColors);
   const storeTool = useViewer((s) => s.tool);
   const title = useViewer((s) => s.record?.title);
   const quality = useSettings((s) => s.quality3d);
@@ -60,9 +72,9 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
     () =>
       meshPaths
         .filter((path) => meshes[path]?.positions && (!showVolume || transforms[path]?.matrix))
-        .map((path) => ({ path, ...meshes[path], matrix: placed ? transforms[path]?.matrix : null })),
+        .map((path) => ({ path, ...meshes[path], matrix: placed ? transforms[path]?.matrix : null, colors: colors?.[path], ...(solo ? { visible: path === solo } : {}) })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [meshPaths.join('\n'), meshes, transforms, placed, showVolume]
+    [meshPaths.join('\n'), meshes, transforms, placed, showVolume, colors, solo]
   );
   const loadingMeshes = meshPaths.some((path) => !meshes[path]);
 
@@ -117,8 +129,17 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
   }, [render, volume, stats, showVolume, preparing]);
 
   useEffect(() => {
+    if (scene.current && showVolume) scene.current.setParts(separation || null, drawnParts(jawShow, jawColors));
+  }, [separation, jawShow, jawColors, showVolume, volume, preparing]);
+
+  useEffect(() => {
     scene.current?.setMeshes(list);
   }, [list]);
+
+  // After the effect above, so the framing takes in what is now visible.
+  useEffect(() => {
+    if (look) scene.current?.lookFrom(look.from, look.up);
+  }, [look?.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const done = annotations.filter((a) => !a.del && a.space === spaceId);
 
@@ -143,7 +164,7 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
     scene.current?.reset();
     if (showVolume) {
       const state = useViewer.getState();
-      state.set({ render: { ...state.render, shift: 0, density: undefined, clip: [[0, 1], [0, 1], [0, 1]] } });
+      state.set({ render: { ...state.render, shift: 0, density: undefined, clip: [[0, 1], [0, 1], [0, 1]] }, jawShow: { upper: true, lower: true, other: true } });
     }
   }, [resetCount, showVolume, setPlacing]);
 
@@ -203,6 +224,7 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
 
   const api = scene.current;
   const axes = api?.axesOnScreen();
+  const towards = (item) => !item.normal || api.facing(item.normal) > -0.3;
   const projected = api
     ? done.map((item) => ({ item, points: item.points.map((p) => api.project(p)) }))
     : [];
@@ -212,6 +234,19 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
       <div ref={holder} className="absolute inset-0" onDoubleClick={measuring || onPick ? undefined : onDouble} />
 
       <svg className="pointer-events-none absolute inset-0 h-full w-full">
+        {api &&
+          lines?.filter(towards).map((line) => {
+            const ends = line.points.map((p) => api.project(p));
+            return (
+              <g key={line.id}>
+                <polyline points={ends.map((p) => p.join(',')).join(' ')} fill="none" stroke="#000" strokeWidth={line.strong ? 5 : 3} opacity="0.6" />
+                <polyline points={ends.map((p) => p.join(',')).join(' ')} fill="none" stroke={line.color} strokeWidth={line.strong ? 2.5 : 1.25} />
+                {ends.map((p, i) => (
+                  <circle key={i} cx={p[0]} cy={p[1]} r={line.strong ? 4.5 : 2} fill={line.color} stroke="#000" />
+                ))}
+              </g>
+            );
+          })}
         {projected.map(({ item, points }) => (
           <g key={item.id}>
             <polyline points={points.map((p) => p.join(',')).join(' ')} fill="none" stroke="#facc15" strokeWidth="1.5" />
@@ -235,6 +270,23 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
           </div>
         );
       })}
+
+      {api &&
+        labels?.filter(towards).map((label) => {
+          const [x, y] = api.project(label.point);
+          return (
+            <button
+              key={label.id}
+              type="button"
+              className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-md border px-1 text-[10px] font-bold leading-4 ${label.active ? 'border-white bg-white text-black' : 'border-black/60 bg-black/65 text-white'} ${onPick || measuring ? 'pointer-events-none opacity-60' : ''}`}
+              style={{ left: x, top: y }}
+              onClick={label.onClick}
+              data-testid={`tooth-label-${label.text}`}
+            >
+              {label.text}
+            </button>
+          );
+        })}
 
       {axes && showVolume && (
         <svg className="pointer-events-none absolute bottom-2 left-2" width="72" height="72" viewBox="-36 -36 72 72">
@@ -269,6 +321,7 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
               ))}
             </select>
           )}
+          {extra}
           <div className="flex gap-1.5">
             <Menu
               button={(toggle) => (
@@ -302,6 +355,8 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
           </div>
         </div>
       )}
+
+      {toolbar && !onPick && showVolume && volume?.meta.modality === 'CT' && !failed && !preparing && <JawControls />}
 
       {toolbar && showVolume && volume && !failed && (
         <div className="absolute bottom-2 right-2 w-48 max-w-[55%] space-y-1 rounded-lg bg-black/55 p-2 text-[11px] text-slate-300">

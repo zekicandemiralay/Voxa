@@ -15,6 +15,7 @@ DICOM + STL viewer (Windows, macOS, Android, web). Part of the Quarc suite but f
 - `frontend/src/core/` — pure logic, unit tested in `frontend/test/` (`npm test`).
 - `frontend/src/viewer/` — panes. 2D is Canvas2D, 3D is three.js with our own volume ray-caster (`volumeShader.js`).
 - `frontend/src/lib/` — storage (Dexie), sync, platform glue.
+- Dental: `core/teeth.js` + `core/bolton.js` (teeth on STL jaw scans, tested on `test/helpers/jaw.js`) and `core/jaws.js` (upper/lower jaw of a CT, `test/helpers/head.js`). Rules of shape and density, so both say "check the result" on screen. In jaw labels the low three bits are the part (`PART`), bit 3 a loose speck (`LOOSE`). Corrections live in the case state as `teeth`.
 - `backend/src/` — cases + content-addressed files per user. `services/merge.js` mirrors `frontend/src/lib/merge.js`; a test compares them.
 - Native contracts the web code expects: Android plugins `OpenWith`, `FolderPicker`, `Updater`, `QuarcSso` (`mobile/android/app/src/main/java/com/quarc/voxa/`); Tauri sets `window.__voxaOpenFiles` and fires `voxa-open-files` (`desktop/src-tauri/src/main.rs`).
 - `storeSso.js`, `StoreLoginButton.jsx`, `RequiredUpdateGate.jsx`, `quarc_sso*.rs`, `QuarcSsoPlugin.java` are copies of `Quarc_Store/sso-kit` (change them there first).
@@ -31,5 +32,6 @@ npm run build --prefix frontend && npm test --prefix e2e && npm run sync --prefi
 - The Mac app sends server requests through `tauri-plugin-http` (`lib/serverFetch.js`) because WebKit drops cross-site cookies.
 - The backend refuses unknown `Origin`s; nginx and the Vite proxy must pass the `Host` header through unchanged.
 - nginx reaches our server as `voxa-backend`, never `backend`: other apps' `backend` containers share `quarcnet-shared`.
+- Tooth finding gets unreliable on meshes with points further apart than about 0.3 mm. Real scans have thin bridges across the grooves: no single groove depth separates every tooth, so `findTeeth` keeps the pieces that recur over many cuts.
 - React detaches refs before passive-effect cleanups run: observers and async work must check `ref.current`.
 - Release: push tag `vX.Y.Z`. Secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`; key alias `voxa`.

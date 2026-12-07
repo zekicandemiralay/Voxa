@@ -7,7 +7,7 @@ import useViewer from './viewerStore';
 import useSettings from '../store/settingsStore';
 import useTransfers, { startDownload } from '../store/transferStore';
 import VolumeView from './VolumeView';
-import Pane3D from './Pane3D';
+import ModelView from './ModelView';
 import StackPane from './StackPane';
 import DocPane from './DocPane';
 import SidePanel, { seriesTitle } from './SidePanel';
@@ -17,6 +17,7 @@ import TagsDialog from './TagsDialog';
 import ExportSurface from './ExportSurface';
 import { captureCanvases, volumeThumbnail } from './capture';
 import { meshFiles, useMeshes } from './meshes';
+import { stopSeparation } from './jaws';
 import { groupSeries } from '../core/dicom/series';
 import { defaultPreset3d } from './presets3d';
 import { getBlob, getCase, keepCase, markOpened, setThumb } from '../lib/cases';
@@ -72,8 +73,8 @@ function useRecord(id) {
       const state = useViewer.getState();
       if (!state.record) return;
       // Merged, so a note made a moment ago and not yet written is not lost.
-      const merged = mergeState({ annotations: state.annotations, arch: state.arch || undefined, transforms: state.transforms }, found.state);
-      state.set({ record: found, annotations: merged.annotations, arch: merged.arch || null, transforms: merged.transforms });
+      const merged = mergeState({ annotations: state.annotations, arch: state.arch || undefined, transforms: state.transforms, teeth: state.teeth }, found.state);
+      state.set({ record: found, annotations: merged.annotations, arch: merged.arch || null, transforms: merged.transforms, teeth: merged.teeth || {} });
       setRecord(found);
     };
     load();
@@ -157,7 +158,7 @@ function useShortcuts(series, enabled) {
       else if (key === ' ' && state.item?.type === 'stack') {
         state.set({ playing: !state.playing });
         e.preventDefault();
-      } else if (e.key === 'Escape') state.set({ tool: 'navigate' });
+      } else if (e.key === 'Escape') state.set({ tool: 'navigate', toothPick: null });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -190,6 +191,7 @@ function ViewerBody({ record }) {
   useMeshes(item?.type === 'model' || item?.type === 'volume' ? modelPaths : []);
   useVolume(record, series);
   useShortcuts(series, !align);
+  useEffect(() => stopSeparation, []);
 
   useEffect(() => {
     const start = firstItem(series, models, documents);
@@ -204,6 +206,20 @@ function ViewerBody({ record }) {
   }, []);
 
   const closeAlign = useCallback(() => setAlign(null), []);
+
+  // On a narrow screen the panel covers the model: it steps aside while a tooth is
+  // being marked, and comes back afterwards.
+  const picking = useViewer((s) => !!s.toothPick);
+  const stepped = useRef(false);
+  useEffect(() => {
+    if (picking && panel && window.innerWidth < 1024) {
+      stepped.current = true;
+      setPanel(false);
+    } else if (!picking && stepped.current) {
+      stepped.current = false;
+      setPanel(true);
+    }
+  }, [picking]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openAlign = useCallback(
     (path) => {
@@ -299,7 +315,7 @@ function ViewerBody({ record }) {
             </div>
           )}
           {item?.type === 'stack' && current && <StackPane key={current.id} series={current} />}
-          {item?.type === 'model' && <Pane3D key={record.id} meshPaths={modelPaths} placed={false} space={`3d:mesh:${record.id}`} />}
+          {item?.type === 'model' && <ModelView key={record.id} models={models} space={`3d:mesh:${record.id}`} onPanel={() => setPanel((v) => !v)} />}
           {item?.type === 'doc' && document_ && <DocPane key={document_.path} item={document_} />}
           {!item && <p className="flex h-full items-center justify-center p-8 text-center text-sm text-slate-400">{t('viewer.nothing')}</p>}
         </main>

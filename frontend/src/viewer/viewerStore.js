@@ -35,10 +35,22 @@ const initial = () => ({
 
   meshes: {}, // path -> { positions, color, opacity, visible }
   render: { preset: 'bone', shift: 0, clip: [[0, 1], [0, 1], [0, 1]] },
+  // The jaws of the CT on screen, once asked for. Not saved: it is worked out again.
+  jaws: null, // { seriesId, status: 'busy' | 'done' | 'failed', done?, total?, code?, result? }
+  jawShow: { upper: true, lower: true, other: true },
+  jawColors: 'detailed', // 'standard' | 'detailed'
 
   annotations: [],
   arch: null,
   transforms: {},
+  teeth: {}, // path -> { jaw, flip, points, u }: what the person changed in the tooth analysis
+
+  // Teeth on surface scans. None of this is saved: it is worked out again from the files.
+  teethFound: {}, // path -> { key, status: 'busy' | 'done' | 'failed', found? }
+  toothColors: 'standard', // 'standard' | 'detailed'
+  toothSelected: null, // { path, fdi }
+  toothPick: null, // { path, fdi, first } while the two ends of a tooth are being tapped
+  look: null, // { from, up, at }: a request to the 3D view to look from a direction
 });
 
 const useViewer = create((set, get) => ({
@@ -51,6 +63,7 @@ const useViewer = create((set, get) => ({
       annotations: record.state?.annotations || [],
       arch: record.state?.arch || null,
       transforms: record.state?.transforms || {},
+      teeth: record.state?.teeth || {},
     });
   },
 
@@ -76,6 +89,7 @@ const useViewer = create((set, get) => ({
       preset: presets.find((p) => p.center === window.center && p.width === window.width)?.id || 'auto',
       invert: !!volume.meta.invert,
       slab: 0,
+      jaws: null,
     });
   },
 
@@ -155,6 +169,21 @@ const useViewer = create((set, get) => ({
     const entry = { matrix, u: Date.now() };
     set({ transforms: { ...get().transforms, [path]: entry } });
     get().save({ transforms: { [path]: entry } });
+  },
+
+  setTeeth(path, patch) {
+    const before = get().teeth[path] || {};
+    // Later than what it replaces, even if that came from a device whose clock is ahead.
+    const entry = { jaw: before.jaw ?? null, flip: !!before.flip, points: before.points ?? null, ...patch, u: Math.max(Date.now(), (before.u || 0) + 1) };
+    set({ teeth: { ...get().teeth, [path]: entry } });
+    get().save({ teeth: { [path]: entry } });
+  },
+
+  setTeethFound(path, value) {
+    const next = { ...get().teethFound };
+    if (value) next[path] = value;
+    else delete next[path];
+    set({ teethFound: next });
   },
 
   setMesh(path, patch) {

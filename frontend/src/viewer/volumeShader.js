@@ -40,8 +40,28 @@ export const fragmentShader = /* glsl */ `
   uniform float density;
   uniform vec3 lowColor;
   uniform vec3 highColor;
+  // A separated scan: which part each place belongs to (0 = none), what to show
+  // of it, and whether to colour the parts.
+  uniform sampler3D partMap;
+  uniform bool useParts;
+  uniform bool tint;
+  uniform vec3 partScale;
+  uniform float partShown[5];
+  uniform vec3 partColor[5];
 
-  float value(vec3 p) { return texture(voxels, p).r; }
+  // The low three bits are the part; the fourth marks a loose speck that goes with it.
+  int partAt(vec3 p) { return min(4, int(texture(partMap, p * partScale).r * 255.0 + 0.5) & 7); }
+
+  float value(vec3 p) {
+    if (useParts && partShown[partAt(p)] < 0.5) return 0.0;
+    return texture(voxels, p).r;
+  }
+
+  vec3 colorAt(vec3 p, vec3 color) {
+    if (!useParts || !tint) return color;
+    int part = partAt(p);
+    return part == 0 ? color : partColor[part];
+  }
 
   float random(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
@@ -132,7 +152,8 @@ export const fragmentShader = /* glsl */ `
           }
           vec3 surface = origin + dir * hi;
           // A little inside, so the gradient is taken across the surface.
-          outColor = vec4(shade(surface + dir * 0.4 * stepLength, highColor), 1.0);
+          vec3 inside = surface + dir * 0.4 * stepLength;
+          outColor = vec4(shade(inside, colorAt(inside, highColor)), 1.0);
           gl_FragDepth = depthAt(surface);
           return;
         }
@@ -140,7 +161,7 @@ export const fragmentShader = /* glsl */ `
         float amount = smoothstep(rampLow, rampHigh, v);
         if (amount > 0.0) {
           float alpha = 1.0 - pow(1.0 - clamp(amount * density, 0.0, 0.98), stepLength / referenceStep);
-          vec3 color = mix(lowColor, highColor, smoothstep(rampLow, rampHigh, v));
+          vec3 color = colorAt(p, mix(lowColor, highColor, smoothstep(rampLow, rampHigh, v)));
           color = shade(p, color);
           sum.rgb += (1.0 - sum.a) * alpha * color;
           sum.a += (1.0 - sum.a) * alpha;

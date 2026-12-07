@@ -11,6 +11,10 @@ import puppeteer from 'puppeteer-core';
 import { zipSync } from '../frontend/node_modules/fflate/esm/index.mjs';
 import { startServer } from './server.mjs';
 import { makePhantom, scanToPatient, TEETH } from './make-phantom.mjs';
+import { makeJaw } from '../frontend/test/helpers/jaw.js';
+import { writeStl } from '../frontend/src/core/stl.js';
+import { dicomFile, imageElements } from '../frontend/test/helpers/dicom.js';
+import { AT as HEAD, makeHead } from '../frontend/test/helpers/head.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const OUT = join(HERE, 'out');
@@ -40,6 +44,19 @@ function packPhantom() {
   const zip = join(OUT, 'fantom.zip');
   writeFileSync(zip, zipSync(files, { level: 1 }));
   return zip;
+}
+
+/** Two invented jaw scans, with the true width of every tooth. */
+function packJaws() {
+  const upper = makeJaw({ jaw: 'upper' });
+  const lower = makeJaw({ jaw: 'lower' });
+  const path = join(OUT, 'cene.zip');
+  const files = {
+    'Fantom Cene/ust-cene.stl': new Uint8Array(writeStl(upper.positions)),
+    'Fantom Cene/alt-cene.stl': new Uint8Array(writeStl(lower.positions)),
+  };
+  writeFileSync(path, zipSync(files, { level: 1 }));
+  return { path, upper, lower };
 }
 
 // ---- helpers ---------------------------------------------------------------
@@ -119,6 +136,268 @@ const unapply = (m, p) => {
   const d = [p[0] - m[12], p[1] - m[13], p[2] - m[14]];
   return [0, 1, 2].map((i) => m[i * 4] * d[0] + m[i * 4 + 1] * d[1] + m[i * 4 + 2] * d[2]);
 };
+
+// ---- tooth analysis --------------------------------------------------------
+
+async function bolton(browser, server, watch) {
+  const jaws = packJaws();
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  watch(page);
+  const h = helpers(page);
+  const cell = async (fdi) => (await h.text(`[data-testid=tooth-${fdi}]`)).slice(2);
+  const ratio = async (id) => Number.parseFloat(await h.text(`[data-testid=bolton-${id}] [data-testid=bolton-ratio]`));
+  const analysed = async () => {
+    await h.wait('[data-testid=pane3d][data-ready=true]');
+    await h.wait('[data-testid=jaw-count-upper]');
+    await h.wait('[data-testid=jaw-count-lower]');
+    await sleep(300);
+  };
+  const saved = async () => Object.entries((await h.stored()).cases[0].state.teeth || {});
+
+  step('two jaw scans: the teeth are found and measured, and both Bolton ratios shown');
+  await page.goto(server.url, { waitUntil: 'networkidle0' });
+  await h.openFile(jaws.path);
+  await h.click('[role=dialog] button[type=submit]');
+  await analysed();
+  let worst = 0;
+  for (const jaw of [jaws.upper, jaws.lower]) {
+    for (const [fdi, width] of Object.entries(jaw.widths)) worst = Math.max(worst, Math.abs(Number(await cell(fdi)) - width));
+  }
+  console.log(`     worst tooth width error: ${worst.toFixed(2)} mm`);
+  assert.ok(worst < 1.2, `a width is ${worst} mm off`);
+  const sum = (jaw, last) => Object.entries(jaw.widths).filter(([fdi]) => fdi % 10 <= last).reduce((total, [, width]) => total + width, 0);
+  for (const [id, last] of [['anterior', 3], ['overall', 6]]) {
+    const truth = (sum(jaws.lower, last) / sum(jaws.upper, last)) * 100;
+    const shown = await ratio(id);
+    console.log(`     ${id}: ${shown} % (true ${truth.toFixed(1)} %)`);
+    assert.ok(Math.abs(shown - truth) < 3, `${id} ratio ${shown} instead of ${truth}`);
+  }
+  assert.deepEqual(await saved(), [], 'nothing is saved until the person changes something');
+  await h.shot('25-bolton');
+
+  step('detailed colouring numbers every tooth');
+  await h.click('[data-testid=colors-detailed]');
+  // The two jaws lie over each other; seen from above, the lower teeth face the viewer.
+  await h.wait('[data-testid=tooth-label-36]');
+  assert.equal((await page.$$('[data-testid^=tooth-label-]')).length, 14);
+  await h.click('[data-testid=jaw-show-upper]');
+  await sleep(500);
+  assert.equal((await page.$$('[data-testid^=tooth-label-]')).length, 14);
+  assert.ok(await page.$('[data-testid=tooth-label-16]'));
+  await h.shot('26-teeth-upper');
+  await h.click('[data-testid=jaw-show-lower]');
+  await sleep(500);
+  await h.shot('27-teeth-lower');
+
+  step('correcting a tooth by tapping its two ends');
+  const before = Number(await cell(11));
+  await h.click('[data-testid=tooth-11]');
+  await h.click('[data-testid=tooth-place]');
+  await h.wait('[data-testid=tooth-pick]');
+  await sleep(600);
+  // From the tip of tooth 11 to the tip of tooth 12.
+  for (const fdi of [11, 12]) {
+    const at = await page.evaluate((target) => {
+      const scene = document.querySelector('[data-testid=pane3d] > div').voxaScene;
+      const rect = scene.element.getBoundingClientRect();
+      const [x, y] = scene.project(target);
+      return [rect.left + x, rect.top + y];
+    }, jaws.upper.centers[fdi]);
+    await page.mouse.click(...at);
+    await sleep(250);
+  }
+  await page.waitForFunction(() => !document.querySelector('[data-testid=tooth-pick]'), { timeout: 10000 });
+  const [a, b] = [jaws.upper.centers[11], jaws.upper.centers[12]];
+  const apart = Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const after = Number(await cell(11));
+  assert.ok(Math.abs(after - apart) < 0.5, `tapped ${apart.toFixed(1)} mm apart, shows ${after} (was ${before})`);
+  await sleep(500);
+  assert.equal((await saved()).length, 1);
+  await h.shot('28-tooth-corrected');
+  await h.click('[data-testid=jaw-auto-upper]');
+  await h.click('[role=dialog] button[type=submit]');
+  await page.waitForFunction((value) => document.querySelector('[data-testid=tooth-11]').textContent.slice(2) === value, { timeout: 10000 }, before.toFixed(1));
+
+  step('renumbering, removing a tooth, and that it is remembered');
+  await h.click('[data-testid=tooth-17]');
+  await h.click('[data-testid=renumber-up]');
+  await sleep(200);
+  assert.equal(await cell(17), '–');
+  assert.notEqual(await cell(18), '–');
+  await h.click('[data-testid=renumber-down]');
+  await sleep(200);
+  assert.equal(await cell(18), '–');
+  await h.click('[data-testid=tooth-16]');
+  await h.click('[data-testid=tooth-remove]');
+  await sleep(200);
+  assert.match(await h.text('[data-testid=bolton-overall]'), /16/);
+  assert.ok(Number.isNaN(await ratio('overall')));
+  assert.ok(await ratio('anterior'), 'the front teeth are still complete');
+  await sleep(500);
+  await page.reload({ waitUntil: 'networkidle0' });
+  await analysed();
+  assert.equal(await cell(16), '–');
+  assert.match(await h.text('[data-testid=jaw-count-upper]'), /13 diş.*elle düzeltildi/);
+
+  step('with one jaw only, the ratios ask for both scans');
+  await page.select('[data-testid=jaw-file-lower]', '');
+  await h.wait('[data-testid=bolton-need]');
+  assert.equal(await page.$('[data-testid=bolton-overall]'), null);
+  const options = await page.$$eval('[data-testid=jaw-file-lower] option', (list) => list.map((o) => o.value));
+  await page.select('[data-testid=jaw-file-lower]', options.find((value) => value.endsWith('alt-cene.stl')));
+  await h.wait('[data-testid=bolton-anterior]');
+
+  step('tooth analysis on a phone');
+  const phone = await context.newPage();
+  watch(phone);
+  await phone.setViewport({ width: 390, height: 780, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const p = helpers(phone);
+  await phone.goto(server.url, { waitUntil: 'networkidle0' });
+  await p.click('[data-case] button');
+  await p.wait('[data-testid=pane3d][data-ready=true]');
+  assert.equal(await phone.$('[data-testid=side-panel]'), null);
+  await p.click('[data-testid=colors-detailed]');
+  await p.wait('[data-testid=tooth-label-31]');
+  await p.shot('29-phone-teeth');
+  await p.click('[data-testid=bolton-button]');
+  await p.wait('[data-testid=jaw-count-lower]');
+  await p.shot('30-phone-bolton');
+  await p.click('[data-testid=tooth-31]');
+  await p.click('[data-testid=tooth-place]');
+  await p.wait('[data-testid=tooth-pick]');
+  await phone.waitForFunction(() => !document.querySelector('[data-testid=side-panel]'), { timeout: 5000 });
+  await p.shot('31-phone-pick');
+  await p.click('[data-testid=tooth-pick] button');
+  await p.wait('[data-testid=side-panel]');
+  await context.close();
+}
+
+// ---- jaw separation --------------------------------------------------------
+
+/** The invented two-jaw head as a DICOM series. */
+function packHead() {
+  const head = makeHead();
+  const [nx, ny, nz] = head.dims;
+  const files = {};
+  for (let k = 0; k < nz; k++) {
+    const at = head.voxelToWorld([0, 0, k]);
+    files[`Fantom Kafa/CT${String(k + 1).padStart(4, '0')}.dcm`] = new Uint8Array(
+      dicomFile(
+        imageElements({
+          rows: ny,
+          columns: nx,
+          pixels: head.data.slice(k * nx * ny, (k + 1) * nx * ny),
+          signed: true,
+          extra: [
+            ['00100010', 'PN', 'DENEME^CENE'],
+            ['0008103E', 'LO', 'Fantom iki cene'],
+            ['0020000D', 'UI', '1.2.826.0.2.1'],
+            ['0020000E', 'UI', '1.2.826.0.2.2'],
+            ['00200013', 'IS', k + 1],
+            ['00200032', 'DS', at],
+            ['00200037', 'DS', [1, 0, 0, 0, 1, 0]],
+            ['00280030', 'DS', [head.spacing[1], head.spacing[0]]],
+            ['00281052', 'DS', 0],
+            ['00281053', 'DS', 1],
+          ],
+        })
+      )
+    );
+  }
+  const path = join(OUT, 'kafa.zip');
+  writeFileSync(path, zipSync(files, { level: 1 }));
+  return path;
+}
+
+async function jawSeparation(browser, server, watch, downloads) {
+  const archive = packHead();
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  watch(page);
+  const cdp = await browser.target().createCDPSession();
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, browserContextId: context.id });
+  const h = helpers(page);
+  // What the 3D view has at a given point of the scan, looking from the front.
+  const depthAt = (point) =>
+    page.evaluate((target) => {
+      const scene = document.querySelector('[data-pane="3d"] [data-testid=pane3d] > div').voxaScene;
+      const rect = scene.element.getBoundingClientRect();
+      const [x, y] = scene.project(target);
+      return scene.pick(rect.left + x, rect.top + y)?.point[1] ?? null;
+    }, point);
+
+  step('a CT: the upper and lower jaw are separated, and either can be hidden');
+  await page.goto(server.url, { waitUntil: 'networkidle0' });
+  await h.openFile(archive);
+  await h.click('[role=dialog] button[type=submit]');
+  await h.wait('[data-testid=volume-view]');
+  await h.click('[data-testid=layout-3d]');
+  await h.wait('[data-pane="3d"] [data-testid=pane3d][data-ready=true]');
+  await h.click('[data-testid=jaws-button]');
+  await h.wait('[data-testid=jaws-panel][data-status=done]');
+  await sleep(500);
+  await h.shot('32-jaws');
+  const front = [HEAD.upperTooth[1], HEAD.lowerTooth[1]];
+  for (const [i, name] of ['upperTooth', 'lowerTooth'].entries()) {
+    const depth = await depthAt(HEAD[name]);
+    assert.ok(Math.abs(depth - front[i]) < 5, `${name} at depth ${depth}`);
+  }
+  await h.click('[data-testid=jaw-visible-upper]');
+  await sleep(400);
+  const behind = await depthAt(HEAD.upperTooth);
+  assert.ok(behind === null || behind > HEAD.upperTooth[1] + 10, `the hidden upper tooth is still at ${behind}`);
+  assert.ok(Math.abs((await depthAt(HEAD.lowerTooth)) - front[1]) < 5, 'the lower jaw stayed');
+  await h.shot('33-jaws-lower');
+  await h.click('[data-testid=jaw-colors-standard]');
+  await h.shot('34-jaws-standard');
+
+  step('one jaw saved as STL');
+  await h.click('[data-testid=jaws-save]');
+  assert.equal(await page.$eval('[data-testid=export-part]', (el) => el.value), 'lower');
+  await h.clickText('[role=dialog] button', 'Oluştur ve kaydet');
+  const started = Date.now();
+  let saved = null;
+  while (!saved && Date.now() - started < 120000) {
+    await sleep(500);
+    saved = readdirSync(downloads).find((f) => f.endsWith('lower-jaw.stl'));
+  }
+  assert.ok(saved, 'no STL was downloaded');
+  await sleep(1000);
+  const stl = readFileSync(join(downloads, saved));
+  const triangles = stl.readUInt32LE(80);
+  assert.equal(stl.length, 84 + triangles * 50);
+  assert.ok(triangles > 3000, `${triangles} triangles`);
+  let highestInFront = -Infinity;
+  for (let n = 0; n < triangles; n++) {
+    for (let corner = 0; corner < 3; corner++) {
+      const offset = 84 + n * 50 + 12 + corner * 12;
+      if (stl.readFloatLE(offset + 4) < -15) highestInFront = Math.max(highestInFront, stl.readFloatLE(offset + 8));
+    }
+  }
+  assert.ok(highestInFront < 1.5, `the upper teeth came along: ${highestInFront.toFixed(1)} mm`);
+
+  step('reset brings the hidden jaw back');
+  await h.click('[data-testid=reset]');
+  await sleep(500);
+  assert.ok(Math.abs((await depthAt(HEAD.upperTooth)) - front[0]) < 5);
+
+  step('the same on a phone screen');
+  // Turning touch on reloads the page.
+  await page.setViewport({ width: 390, height: 780, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  await h.wait('[data-testid=volume-view]');
+  await h.click('[data-testid=layout-3d]');
+  await h.wait('[data-pane="3d"] [data-testid=pane3d][data-ready=true]');
+  await h.click('[data-testid=jaws-button]');
+  await h.wait('[data-testid=jaws-panel][data-status=done]');
+  await sleep(500);
+  await h.shot('35-phone-jaws');
+  // The whole panel is on screen, and nothing makes the page scroll sideways.
+  const box = await page.$eval('[data-testid=jaws-panel]', (el) => el.getBoundingClientRect().toJSON());
+  assert.ok(box.left >= 0 && box.right <= 390 && box.bottom <= 780, JSON.stringify(box));
+  assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 390);
+  await context.close();
+}
 
 // ---- the run ---------------------------------------------------------------
 
@@ -417,6 +696,9 @@ async function main() {
     await page.reload({ waitUntil: 'networkidle0' });
     await h.wait('[data-case]');
     assert.equal((await page.$$('[data-case]')).length, 1);
+
+    await bolton(browser, server, watch);
+    await jawSeparation(browser, server, watch, DOWNLOADS);
 
     step('signed out, no request about any case ever left the device');
     assert.deepEqual([...new Set(server.log)], ['GET /api/auth/me']);

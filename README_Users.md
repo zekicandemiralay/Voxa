@@ -68,6 +68,37 @@ Konik ışınlı BT'lerde (diş tomografisi) yoğunluk değerleri cihazdan cihaz
 
 **Diş (panoramik)** görünümü çene eğrisini kendisi bulur. Beğenmezseniz **Eğriyi çiz** deyip diş dizisi boyunca noktaları kendiniz koyun. Panoramik üzerinde dokunduğunuz yerin **enine kesiti** gösterilir.
 
+## Diş: üst ve alt çeneyi ayırmak (BT)
+
+3B görünümde sol üstteki **Çeneler** düğmesine basın.
+
+- **Üst çene**, **Alt çene** ve **Diğer yapılar** kutularıyla her birini gizleyip gösterebilirsiniz.
+- **Ayrıntılı** renklendirmede üst çene, alt çene ve diş kuronları ayrı renktedir; **Standart** tek renktir.
+- **STL olarak kaydet** tek bir çeneyi dışa aktarır.
+- **Sıfırla** gizlenen çeneyi geri getirir.
+
+Ayırma yoğunluk ve konuma göre yapılır; anatomiyi tanımaz. Ağızda metal varsa ya da dişler sıkıca kapalıysa yanlış olabilir. Çekimde iki diş dizisi birden yoksa yapılamaz. Elle düzeltme yoktur: sonucu kesitlerle karşılaştırın.
+
+## Diş taraması (STL): renklendirme ve Bolton analizi
+
+Diş taraması açtığınızda Voxa dişleri **biçimlerinden** kendisi bulur.
+
+- **Ayrıntılı** düğmesi her dişi ayrı renkte ve FDI numarasıyla gösterir.
+- **Bolton** düğmesi (ya da sağdaki **Bolton analizi** bölümü) diş genişliklerini ve iki oranı gösterir: **Ön dişler (3–3)**, referans %77,2 ± 1,65 ve **Toplam (6–6)**, referans %91,3 ± 1,91. Fazlalık milimetre olarak yazılır.
+- Oranlar için **hem üst hem alt çene taraması** gerekir. Hangi dosyanın hangi çene olduğu dosya adından anlaşılır (üst / alt, upper / lower, maxilla / mandible); yanlışsa bölümdeki listeden seçin.
+
+**Bir sonucu kullanmadan önce her dişi kontrol edin.** Düzeltmek için diş numarasına dokunun:
+
+| Sorun | Ne yapmalı |
+|---|---|
+| Genişlik yanlış | **İki ucuna dokunarak işaretle**, sonra dişin iki ucuna dokunun |
+| Olmayan bir diş işaretlenmiş | **Kaldır** |
+| Numaralar kaymış (örneğin eksik diş) | **−1 / +1**: o diş ve arkasındakiler yeniden numaralanır |
+| Isırma yüzü yanlış taraftan alınmış | **Ters çevir** |
+| Baştan başlamak | **Yeniden otomatik** |
+
+Sarı yazılan genişlikler o diş için alışılmadıktır. Düzeltmeleriniz dosyayla birlikte saklanır. Çapraşık, kırık ya da eksik dişlerde ve kaba (düşük çözünürlüklü) taramalarda otomatik bulma yanılabilir. Voxa sonucu "normal" ya da "anormal" diye yorumlamaz.
+
 ## STL taramayı BT'ye yerleştirmek
 
 1. Sağdaki panelde taramanın altındaki **BT'ye yerleştir** düğmesine basın.
@@ -78,7 +109,7 @@ Konik ışınlı BT'lerde (diş tomografisi) yoğunluk değerleri cihazdan cihaz
 ## Dışa aktarma
 
 - Kamera düğmesi: ekrandaki görüntüyü kaydeder.
-- BT yüzeyini STL olarak kaydetme: 3B baskı veya CAD için.
+- BT yüzeyini STL olarak kaydetme: 3B baskı veya CAD için. Çeneler ayrıldıysa yalnızca üst ya da alt çene de seçilebilir.
 - Yerleştirilmiş taramayı **Hizalı STL** olarak alabilirsiniz.
 
 Dışa aktarılan dosyalar da hasta bilgisidir; kiminle paylaştığınıza dikkat edin.

@@ -12,23 +12,13 @@ import { distance } from '../core/vec';
 import { baseName, extensionOf } from '../core/classify';
 import { saveBlob } from '../lib/saveFile';
 import { getBlob } from '../lib/cases';
+import Section from './Section';
+import BoltonPanel from './BoltonPanel';
 
 export const seriesTitle = (series, t) => {
   const name = series.description || t(`kind.${series.kind}`);
   return series.phase ? `${name} (${series.phase})` : name;
 };
-
-function Section({ title, icon: Icon, children, action }) {
-  return (
-    <section className="border-b border-edge px-3 py-3">
-      <h3 className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-        <Icon size={13} /> <span className="mr-auto">{title}</span>
-        {action}
-      </h3>
-      <div className="space-y-1">{children}</div>
-    </section>
-  );
-}
 
 function Row({ active, onClick, title, detail, children, testid }) {
   return (
@@ -219,6 +209,8 @@ export default function SidePanel({ series, models, documents, onSelect, onAlign
 
       {/* Near the top, so a measurement can be found and deleted without scrolling. */}
       <Measurements />
+
+      {item?.type === 'model' && <BoltonPanel models={models} />}
 
       {series.length > 0 && (
         <Section title={t('viewer.series')} icon={Layers}>

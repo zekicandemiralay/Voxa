@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { TrackballControls } from 'three/examples/jsm/controls/TrackballControls.js';
 import { smoothNormals } from '../core/mesh';
+import { PART } from '../core/jaws';
 import { fragmentShader, vertexShader } from './volumeShader';
 import { buildTextures, shrinkFactor, voxelBudget } from './volumeTexture';
 
@@ -141,11 +142,16 @@ export function createScene(container, { touch = false } = {}) {
   function setView(name) {
     const table = volumeView ? VIEWS : MESH_VIEWS;
     const view = table[name] || table.front;
+    lookFrom(view.from, view.up);
+  }
+
+  /** Frames everything as seen from a direction, with `up` towards the top of the screen. */
+  function lookFrom(from, up) {
     const box = bounds();
     box.getCenter(center);
     radius = Math.max(1, box.getSize(new THREE.Vector3()).length() / 2) * 0.85;
-    camera.up.set(...view.up);
-    camera.position.set(...view.from).multiplyScalar(radius * 4).add(center);
+    camera.up.set(...up);
+    camera.position.set(...from).multiplyScalar(radius * 4).add(center);
     camera.near = 0.1;
     camera.far = radius * 12;
     camera.zoom = 1;
@@ -220,6 +226,12 @@ export function createScene(container, { touch = false } = {}) {
         density: { value: 0.5 },
         lowColor: { value: new THREE.Color() },
         highColor: { value: new THREE.Color('#e8dcc0') },
+        partMap: { value: null },
+        useParts: { value: false },
+        tint: { value: false },
+        partScale: { value: new THREE.Vector3(1, 1, 1) },
+        partShown: { value: [1, 1, 1, 1, 1] },
+        partColor: { value: Array.from({ length: 5 }, () => new THREE.Color()) },
       },
     });
 
@@ -248,6 +260,7 @@ export function createScene(container, { touch = false } = {}) {
     volumeView.material.dispose();
     volumeView.textures.voxels.dispose();
     volumeView.textures.occupancy.dispose();
+    volumeView.parts?.texture.dispose();
     volumeView = null;
     invalidate();
   }
@@ -275,7 +288,50 @@ export function createScene(container, { touch = false } = {}) {
     invalidate();
   }
 
-  /** list: [{ path, positions, color, opacity, visible, matrix? }] */
+  /**
+   * A separated scan. separation: { labels, dims, spacing } or null;
+   * shown: one boolean per label; colors: one colour per label, or null for none.
+   */
+  function setParts(separation, { shown, colors } = {}) {
+    if (!volumeView) return;
+    const u = volumeView.material.uniforms;
+    if (volumeView.parts && volumeView.parts.separation !== separation) {
+      volumeView.parts.texture.dispose();
+      volumeView.parts = null;
+      u.partMap.value = null;
+    }
+    u.useParts.value = !!separation;
+    invalidate();
+    if (!separation) return;
+    if (!volumeView.parts) {
+      const texture = new THREE.Data3DTexture(separation.labels, ...separation.dims);
+      texture.format = THREE.RedFormat;
+      texture.type = THREE.UnsignedByteType;
+      texture.minFilter = texture.magFilter = THREE.NearestFilter;
+      texture.unpackAlignment = 1;
+      texture.needsUpdate = true;
+      volumeView.parts = { separation, texture };
+      u.partMap.value = texture;
+    }
+    volumeView.parts.shown = shown;
+    const { small } = volumeView;
+    // Both grids start at the same corner of the scan; they may differ in length by a voxel.
+    u.partScale.value.set(...[0, 1, 2].map((a) => (small.dims[a] * small.spacing[a]) / (separation.dims[a] * separation.spacing[a])));
+    u.partShown.value = shown.map(Number);
+    u.tint.value = !!colors;
+    colors?.forEach((color, i) => color && u.partColor.value[i].set(color));
+  }
+
+  /** Whether a position (voxel of the drawn scan) belongs to a part that is hidden. */
+  function hidden(voxel) {
+    const parts = volumeView.parts;
+    if (!parts || !volumeView.material.uniforms.useParts.value) return false;
+    const { dims, spacing, labels } = parts.separation;
+    const [i, j, k] = voxel.map((c, a) => Math.min(dims[a] - 1, Math.max(0, Math.floor(((c + 0.5) * volumeView.small.spacing[a]) / spacing[a]))));
+    return !parts.shown[labels[i + dims[0] * (j + dims[1] * k)] & PART];
+  }
+
+  /** list: [{ path, positions, color, colors?, opacity, visible, matrix? }]; colors = RGB bytes per corner */
   function setMeshes(list) {
     const wanted = new Set(list.map((m) => m.path));
     for (const [path, entry] of meshes) {
@@ -304,7 +360,15 @@ export function createScene(container, { touch = false } = {}) {
       }
       const { object } = entry;
       const clear = (item.opacity ?? 1) < 0.999;
-      object.material.color.set(item.color);
+      // Colours of its own (one per tooth) replace the single colour.
+      const colors = item.colors || null;
+      if (entry.colors !== colors) {
+        if (colors) object.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
+        else object.geometry.deleteAttribute('color');
+        entry.colors = colors;
+      }
+      object.material.vertexColors = !!colors;
+      object.material.color.set(colors ? '#ffffff' : item.color);
       object.material.opacity = item.opacity ?? 1;
       object.material.transparent = clear;
       object.material.depthWrite = !clear;
@@ -447,7 +511,7 @@ export function createScene(container, { touch = false } = {}) {
         const world = [origin[0] + direction[0] * t, origin[1] + direction[1] * t, origin[2] + direction[2] * t];
         const [i, j, k] = volume.worldToVoxel(world);
         const inClip = [i, j, k].every((c, a) => (c + 0.5) / volume.dims[a] >= clip[a][0] && (c + 0.5) / volume.dims[a] <= clip[a][1]);
-        const v = inClip ? volume.sample(i, j, k) : null;
+        const v = inClip && !hidden([i, j, k]) ? volume.sample(i, j, k) : null;
         if (v === null) {
           previous = t;
           continue;
@@ -482,6 +546,11 @@ export function createScene(container, { touch = false } = {}) {
     return [((v.x + 1) / 2) * width, ((1 - v.y) / 2) * height];
   }
 
+  /** How much a direction points at the viewer: 1 straight at, -1 straight away. */
+  function facing(direction) {
+    return camera.position.clone().sub(controls.target).normalize().dot(new THREE.Vector3(...direction));
+  }
+
   /** Screen directions of the world axes, for the orientation marker. */
   function axesOnScreen() {
     const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
@@ -514,13 +583,16 @@ export function createScene(container, { touch = false } = {}) {
     setVolume,
     clearVolume,
     setRendering,
+    setParts,
     setMeshes,
     setMarkers,
     setView,
+    lookFrom,
     reset,
     refit,
     pick,
     project,
+    facing,
     axesOnScreen,
     snapshot,
     invalidate,

@@ -2,6 +2,7 @@
 import IngestWorker from '../workers/ingest.worker.js?worker';
 import VolumeWorker from '../workers/volume.worker.js?worker';
 import { Volume } from '../core/volume';
+import { workingFactor } from '../core/jaws';
 
 function run(Worker, message, { onProgress, signal } = {}) {
   return new Promise((resolve, reject) => {
@@ -40,8 +41,23 @@ export async function runLoadVolume(series, blobs, options) {
   return { volume: new Volume(volume), stats };
 }
 
-export async function runSurface(volume, iso, downsample, options) {
-  const { dims, spacing, origin, axes, data, meta } = volume;
-  const { positions } = await run(VolumeWorker, { type: 'surface', volume: { dims, spacing, origin, axes, data, meta }, iso, downsample }, options);
+/** The positions are copied: the viewer keeps drawing its own. */
+export async function runTeeth(positions, { jaw, flip }, options) {
+  const { found } = await run(VolumeWorker, { type: 'teeth', positions, jaw, flip }, options);
+  return found;
+}
+
+const parts = ({ dims, spacing, origin, axes, data, meta }) => ({ dims, spacing, origin, axes, data, meta });
+
+/** `only` = { separation, parts } keeps just those parts of a separated scan. */
+export async function runSurface(volume, iso, downsample, { only, ...options } = {}) {
+  const { positions } = await run(VolumeWorker, { type: 'surface', volume: parts(volume), iso, downsample, only }, options);
   return positions;
+}
+
+/** The scan is shrunk before it is sent: a full cone-beam scan is too large to copy. */
+export async function runJaws(volume, levels, options) {
+  const small = volume.downsample(workingFactor(volume));
+  const { separation } = await run(VolumeWorker, { type: 'jaws', volume: parts(small), levels }, options);
+  return separation;
 }

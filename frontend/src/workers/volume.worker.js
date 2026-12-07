@@ -1,8 +1,11 @@
-// Decoding and stacking a volume off the main thread, plus its histogram.
+// The heavy work, off the main thread: decoding and stacking a volume, turning it
+// into a surface, separating the jaws, and finding the teeth on a scan.
 import { installEngines } from './engines';
 import { loadVolume } from '../core/dicom/series';
 import { analyse } from '../core/window';
 import { isosurface } from '../core/mesh';
+import { findToothRegions } from '../core/teeth';
+import { onlyParts, separateJaws } from '../core/jaws';
 import { Volume } from '../core/volume';
 
 installEngines();
@@ -31,10 +34,19 @@ self.onmessage = async ({ data }) => {
       // Surface export: the volume is copied in (the viewer keeps using its own).
       let volume = new Volume(data.volume);
       if (data.downsample > 1) volume = volume.downsample(data.downsample);
+      if (data.only) volume = onlyParts(volume, data.only.separation, data.only.parts);
       const positions = isosurface(volume, data.iso, {
         onProgress: (done, total) => done % 10 === 0 && self.postMessage({ type: 'progress', done, total }),
       });
       self.postMessage({ type: 'done', positions }, [positions.buffer]);
+    } else if (data.type === 'jaws') {
+      const separation = separateJaws(new Volume(data.volume), data.levels, {
+        onProgress: (done, total) => self.postMessage({ type: 'progress', done, total }),
+      });
+      self.postMessage({ type: 'done', separation }, [separation.labels.buffer]);
+    } else if (data.type === 'teeth') {
+      const found = findToothRegions(data.positions, { jaw: data.jaw, flip: data.flip });
+      self.postMessage({ type: 'done', found }, [found.region.buffer]);
     }
   } catch (err) {
     self.postMessage({ type: 'error', code: err.code || (err instanceof RangeError ? 'memory' : 'failed'), message: String(err.message || err), detail: err.detail });

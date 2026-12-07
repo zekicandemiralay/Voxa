@@ -162,8 +162,10 @@ test('two devices: measurements merge, the newest name wins', async () => {
   assert.deepEqual(two.state.transforms['s.stl'].matrix, [1]);
 
   const web = await import(pathToFileURL(path.join(__dirname, '..', '..', 'frontend', 'src', 'lib', 'merge.js')).href);
-  const left = { ...first, arch: { points: [[1, 2]], u: 7 } };
-  const right = { ...second, arch: { points: [[3, 4]], u: 9 } };
+  const left = { ...first, arch: { points: [[1, 2]], u: 7 }, teeth: { 'u.stl': { jaw: 'upper', u: 3 } } };
+  const right = { ...second, arch: { points: [[3, 4]], u: 9 }, teeth: { 'u.stl': { jaw: 'lower', u: 8 }, 'l.stl': { jaw: 'lower', u: 1 } } };
+  assert.equal(mergeState(left, right).teeth['u.stl'].jaw, 'lower');
+  assert.deepEqual(Object.keys(mergeState(left, right).teeth).sort(), ['l.stl', 'u.stl']);
   assert.deepEqual(mergeState(left, right), web.mergeState(left, right));
   assert.deepEqual(mergeState(right, left), web.mergeState(right, left));
   assert.deepEqual(mergeState(null, left), web.mergeState(null, left));
