@@ -1,0 +1,331 @@
+// The 3D view: the scan rendered as a volume, surface scans, or both.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Camera, Scissors, Rotate3d } from 'lucide-react';
+import useViewer from './viewerStore';
+import useSettings from '../store/settingsStore';
+import { createScene } from './scene3d';
+import { presetsFor3d, rendering } from './presets3d';
+import { Spinner, Menu, MenuItem, toast } from '../components/ui';
+import { saveBlob, safeName } from '../lib/saveFile';
+import { isTouchDevice } from '../lib/platform';
+import { angleDeg, formatMm } from '../core/measure';
+import { distance } from '../core/vec';
+
+const VIEW_NAMES = ['front', 'back', 'left', 'right', 'top', 'bottom'];
+const TAP_MOVE = 6;
+
+/**
+ * @param showVolume   ray-cast the loaded scan
+ * @param meshPaths    which STL files to draw
+ * @param placed       apply the saved alignment to the meshes
+ * @param onPick       (worldPoint, hit) replaces measuring (used while aligning)
+ * @param markers      [{ point, color, label }]
+ */
+export default function Pane3D({ showVolume = false, meshPaths = [], placed = true, onPick, markers, onDouble, toolbar = true, space, only, renderOverride }) {
+  const { t } = useTranslation();
+  const holder = useRef(null);
+  const scene = useRef(null);
+  const [failed, setFailed] = useState(false);
+  const [preparing, setPreparing] = useState(!!showVolume);
+  const [factor, setFactor] = useState(1);
+  const [clipping, setClipping] = useState(false);
+  const [, setFrame] = useState(0);
+  const [pending, setPending] = useState([]); // points of a measurement being placed
+  const placing = useRef([]);
+  const setPlacing = useCallback((points) => {
+    placing.current = points;
+    setPending(points);
+  }, []);
+
+  const volume = useViewer((s) => s.volume);
+  const stats = useViewer((s) => s.stats);
+  const seriesId = useViewer((s) => s.seriesId);
+  const meshes = useViewer((s) => s.meshes);
+  const transforms = useViewer((s) => s.transforms);
+  const storeRender = useViewer((s) => s.render);
+  const render = renderOverride || storeRender;
+  const renderRef = useRef(render);
+  renderRef.current = render;
+  const annotations = useViewer((s) => s.annotations);
+  const storeTool = useViewer((s) => s.tool);
+  const title = useViewer((s) => s.record?.title);
+  const quality = useSettings((s) => s.quality3d);
+  const tool = onPick ? 'navigate' : storeTool;
+  const spaceId = space || (showVolume ? `3d:${seriesId}` : `3d:mesh:${meshPaths.join('|')}`);
+  const measuring = tool === 'distance' || tool === 'angle';
+
+  const list = useMemo(
+    () =>
+      meshPaths
+        .filter((path) => meshes[path]?.positions && (!showVolume || transforms[path]?.matrix))
+        .map((path) => ({ path, ...meshes[path], matrix: placed ? transforms[path]?.matrix : null })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [meshPaths.join('\n'), meshes, transforms, placed, showVolume]
+  );
+  const loadingMeshes = meshPaths.some((path) => !meshes[path]);
+
+  useEffect(() => {
+    let api;
+    try {
+      api = createScene(holder.current, { touch: isTouchDevice() });
+    } catch (err) {
+      console.error(err);
+      setFailed(true);
+      return undefined;
+    }
+    scene.current = api;
+    holder.current.voxaScene = api; // lets the end-to-end test aim at real anatomy
+    api.onRender = () => setFrame((n) => (n + 1) % 1_000_000);
+    const lost = (e) => {
+      e.preventDefault();
+      setFailed(true);
+    };
+    api.element.addEventListener('webglcontextlost', lost);
+    return () => {
+      api.element.removeEventListener('webglcontextlost', lost);
+      scene.current = null;
+      api.dispose();
+    };
+  }, []);
+
+  // Preparing the volume takes a moment for large scans; show that first.
+  useEffect(() => {
+    const api = scene.current;
+    if (!api || !showVolume || !volume) {
+      api?.clearVolume();
+      setPreparing(false);
+      return undefined;
+    }
+    setPreparing(true);
+    const timer = setTimeout(() => {
+      try {
+        setFactor(api.setVolume(volume, { low: stats.min, high: stats.max, quality }));
+        api.setRendering(rendering(volume.meta, stats, renderRef.current));
+      } catch (err) {
+        console.error(err);
+        setFailed(true);
+      }
+      setPreparing(false);
+    }, 40);
+    return () => clearTimeout(timer);
+  }, [volume, stats, showVolume, quality]);
+
+  useEffect(() => {
+    if (scene.current && showVolume && volume) scene.current.setRendering(rendering(volume.meta, stats, render));
+  }, [render, volume, stats, showVolume, preparing]);
+
+  useEffect(() => {
+    scene.current?.setMeshes(list);
+  }, [list]);
+
+  const done = annotations.filter((a) => !a.del && a.space === spaceId);
+
+  useEffect(() => {
+    const all = [
+      ...(markers || []),
+      ...pending.map((point, i) => ({ point, color: '#fde68a', label: String(i + 1) })),
+    ];
+    scene.current?.setMarkers(all);
+  }, [markers, pending]);
+
+  useEffect(() => setPlacing([]), [tool, spaceId, setPlacing]);
+
+  // A tap (not a drag) picks a point on whatever surface is under it.
+  useEffect(() => {
+    const api = scene.current;
+    if (!api) return undefined;
+    let start = null;
+    let touches = 0;
+    const down = (e) => {
+      touches++;
+      start = touches === 1 && e.button === 0 ? [e.clientX, e.clientY] : null;
+    };
+    const up = (e) => {
+      touches = Math.max(0, touches - 1);
+      if (!start || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > TAP_MOVE) return;
+      start = null;
+      if (!onPick && !measuring) return;
+      const hit = api.pick(e.clientX, e.clientY, { only });
+      if (!hit) return;
+      if (onPick) {
+        onPick(hit.point, hit);
+        return;
+      }
+      const next = [...placing.current, hit.point];
+      if (next.length < (tool === 'angle' ? 3 : 2)) {
+        setPlacing(next);
+        return;
+      }
+      setPlacing([]);
+      useViewer.getState().addAnnotation({ kind: tool, space: spaceId, points: next });
+    };
+    const el = api.element;
+    // Capture phase: the rotate controls take the pointer for themselves.
+    el.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    return () => {
+      el.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+    };
+  }, [onPick, measuring, tool, spaceId, only, setPlacing]);
+
+  const snapshot = useCallback(async () => {
+    const blob = await scene.current?.snapshot();
+    if (!blob) return;
+    try {
+      await saveBlob(blob, `${safeName(title || 'voxa')}-3d.png`);
+    } catch (err) {
+      console.error(err);
+      toast(t('viewer.saveFailed'), { error: true });
+    }
+  }, [title, t]);
+
+  const set = (patch) => useViewer.getState().set({ render: { ...useViewer.getState().render, ...patch } });
+  const presets = volume ? presetsFor3d(volume.meta) : [];
+
+  const api = scene.current;
+  const axes = api?.axesOnScreen();
+  const projected = api
+    ? done.map((item) => ({ item, points: item.points.map((p) => api.project(p)) }))
+    : [];
+
+  return (
+    <div className="relative h-full min-h-0 w-full overflow-hidden bg-[#05080f]" data-testid="pane3d" data-ready={!preparing && !failed && !loadingMeshes}>
+      <div ref={holder} className="absolute inset-0" onDoubleClick={measuring || onPick ? undefined : onDouble} />
+
+      <svg className="pointer-events-none absolute inset-0 h-full w-full">
+        {projected.map(({ item, points }) => {
+          const text = item.kind === 'angle' ? `${angleDeg(...item.points).toFixed(1)}°` : formatMm(distance(item.points[0], item.points[1]));
+          const at = points[item.kind === 'angle' ? 1 : points.length - 1];
+          return (
+            <g key={item.id}>
+              <polyline points={points.map((p) => p.join(',')).join(' ')} fill="none" stroke="#facc15" strokeWidth="1.5" />
+              {points.map((p, i) => (
+                <circle key={i} cx={p[0]} cy={p[1]} r="3.5" fill="#facc15" stroke="#000" />
+              ))}
+              <text x={at[0] + 8} y={at[1] + 16} fill="#facc15" fontSize="12" style={{ paintOrder: 'stroke', stroke: '#000', strokeWidth: 3 }}>
+                {text}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+
+      {axes && showVolume && (
+        <svg className="pointer-events-none absolute bottom-2 left-2" width="72" height="72" viewBox="-36 -36 72 72">
+          {[
+            ['L', 'R', 0, '#f87171'],
+            ['P', 'A', 1, '#4ade80'],
+            ['S', 'I', 2, '#38bdf8'],
+          ].map(([plus, minus, i, color]) =>
+            [
+              [plus, 1],
+              [minus, -1],
+            ].map(([letter, sign]) => (
+              <g key={letter} opacity={axes[i][2] * sign > -0.3 ? 1 : 0.4}>
+                <line x1="0" y1="0" x2={axes[i][0] * sign * 22} y2={axes[i][1] * sign * 22} stroke={color} strokeWidth="1.5" />
+                <text x={axes[i][0] * sign * 29} y={axes[i][1] * sign * 29} fill={color} fontSize="11" textAnchor="middle" dominantBaseline="middle">
+                  {letter}
+                </text>
+              </g>
+            ))
+          )}
+        </svg>
+      )}
+
+      {toolbar && !failed && (
+        <div className="absolute right-2 top-2 flex flex-col items-end gap-1.5">
+          {showVolume && volume && (
+            <select className="field-sm" value={render.preset} onChange={(e) => set({ preset: e.target.value, shift: 0 })} aria-label={t('viewer.render')}>
+              {presets.map((id) => (
+                <option key={id} value={id}>
+                  {t(`viewer.preset3d.${id}`)}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="flex gap-1.5">
+            <Menu
+              button={(toggle) => (
+                <button type="button" className="chip" onClick={toggle} title={t('viewer.views')} aria-label={t('viewer.views')}>
+                  <Rotate3d size={16} />
+                </button>
+              )}
+            >
+              {(close) =>
+                VIEW_NAMES.map((name) => (
+                  <MenuItem
+                    key={name}
+                    onClick={() => {
+                      close();
+                      api?.setView(name);
+                    }}
+                  >
+                    {t(`viewer.view.${name}`)}
+                  </MenuItem>
+                ))
+              }
+            </Menu>
+            {showVolume && (
+              <button type="button" className={`chip ${clipping ? 'chip-on' : ''}`} onClick={() => setClipping((v) => !v)} title={t('viewer.clip')} aria-label={t('viewer.clip')}>
+                <Scissors size={16} />
+              </button>
+            )}
+            <button type="button" className="chip" onClick={snapshot} title={t('viewer.saveImage')} aria-label={t('viewer.saveImage')}>
+              <Camera size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {toolbar && showVolume && volume && !failed && (
+        <div className="absolute bottom-2 right-2 w-48 max-w-[55%] space-y-1 rounded-lg bg-black/55 p-2 text-[11px] text-slate-300">
+          <label className="block">
+            {t(render.preset === 'mip' ? 'viewer.brightness' : 'viewer.threshold')}
+            <input type="range" min="-1" max="1" step="0.01" value={render.shift} onChange={(e) => set({ shift: Number(e.target.value) })} className="w-full" />
+          </label>
+          {render.preset === 'volume' && (
+            <label className="block">
+              {t('viewer.density')}
+              <input type="range" min="0.05" max="1" step="0.01" value={render.density ?? 0.35} onChange={(e) => set({ density: Number(e.target.value) })} className="w-full" />
+            </label>
+          )}
+          {clipping &&
+            ['clipX', 'clipY', 'clipZ'].map((name, axis) => (
+              <div key={name}>
+                {t(`viewer.${name}`)}
+                {[0, 1].map((end) => (
+                  <input
+                    key={end}
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.005"
+                    className="block w-full"
+                    aria-label={`${t(`viewer.${name}`)} ${end + 1}`}
+                    value={render.clip[axis][end]}
+                    onChange={(e) => {
+                      const clip = render.clip.map((c) => [...c]);
+                      const value = Number(e.target.value);
+                      clip[axis][end] = end ? Math.max(value, clip[axis][0] + 0.01) : Math.min(value, clip[axis][1] - 0.01);
+                      set({ clip });
+                    }}
+                  />
+                ))}
+              </div>
+            ))}
+          {factor > 1 && <p className="text-slate-400">{t('viewer.reduced', { factor })}</p>}
+        </div>
+      )}
+
+      {(preparing || loadingMeshes) && !failed && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-sm text-slate-300">
+          <Spinner />
+          {t('viewer.preparing3d')}
+        </div>
+      )}
+      {failed && <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-slate-300">{t('viewer.no3d')}</div>}
+    </div>
+  );
+}

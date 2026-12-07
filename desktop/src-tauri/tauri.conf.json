@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Voxa",
+  "version": "1.0.0",
+  "identifier": "com.quarc.voxa",
+  "build": {
+    "beforeDevCommand": "",
+    "beforeBuildCommand": "node scripts/build-web.mjs",
+    "frontendDist": "../dist"
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi", "app", "dmg"],
+    "publisher": "Quarc",
+    "category": "Medical",
+    "shortDescription": "DICOM and STL viewer",
+    "longDescription": "Voxa opens DICOM and STL files: slices, 3D, dental panoramic and surface scans. Not a certified medical device.",
+    "fileAssociations": [
+      { "ext": ["dcm", "dicom"], "name": "DICOM image", "description": "DICOM image", "mimeType": "application/dicom", "role": "Viewer" },
+      { "ext": ["stl"], "name": "STL model", "description": "STL 3D model", "mimeType": "model/stl", "role": "Viewer" }
+    ],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "12.0"
+    }
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Voxa",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 720,
+        "minHeight": 520,
+        "maximized": true,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  }
+}

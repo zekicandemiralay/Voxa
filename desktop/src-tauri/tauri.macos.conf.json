@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "fileAssociations": [
+      { "ext": ["dcm", "dicom"], "name": "DICOM image", "description": "DICOM image", "mimeType": "application/dicom", "role": "Viewer" },
+      { "ext": ["stl"], "name": "STL model", "description": "STL 3D model", "mimeType": "model/stl", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["zip"], "name": "ZIP archive", "description": "Archive of medical files", "mimeType": "application/zip", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["rar"], "name": "RAR archive", "description": "Archive of medical files", "mimeType": "application/vnd.rar", "role": "Viewer", "rank": "Alternate" }
+    ]
+  }
+}

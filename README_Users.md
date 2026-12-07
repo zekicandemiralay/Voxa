@@ -1,0 +1,99 @@
+# Voxa — Kullanım Kılavuzu
+
+Voxa, DICOM görüntülerini (BT, MR, konik ışınlı BT, röntgen, ultrason) ve STL taramalarını açar; kesit kesit ve 3 boyutlu gösterir.
+
+> **Voxa onaylı bir tıbbi cihaz değildir.** Görüntüler, ölçümler, yeniden oluşturmalar ve hizalamalar hatalı olabilir. Tanı ve tedavi kararlarında onaylı yazılımı ve uzman değerlendirmesini esas alın.
+
+## Kurulum
+
+[Son sürümü indirin](https://github.com/zekicandemiralay/Voxa/releases/latest):
+
+| Cihaz | Dosya | İlk açılışta |
+|---|---|---|
+| Android | `Voxa-Android.apk` | Kurarken "bilinmeyen kaynaklara izin ver" deyin |
+| Windows | `…x64-setup.exe` | Uyarı çıkarsa "Ek bilgi → Yine de çalıştır" |
+| Mac (M1 ve sonrası) | `…aarch64.dmg` | Sistem Ayarları → Gizlilik ve Güvenlik → "Yine de Aç" |
+| Mac (Intel) | `…x64.dmg` | Aynı |
+
+**Hesap gerekmez.** Uygulama kurulur kurulmaz her şeyiyle çalışır, internet de istemez.
+
+## Dosya açmak
+
+- **Dosya veya arşiv aç:** DICOM, STL, PDF, resim ya da bunları içeren **RAR / ZIP**. Arşivi önceden çıkarmanız gerekmez. Şifreli RAR için şifre sorulur.
+- **Klasör aç:** bir çekimin bütün klasörünü seçin.
+- Bilgisayarda dosya veya klasörü pencereye **sürükleyip bırakabilirsiniz**.
+- Başka bir uygulamadan **"Birlikte aç → Voxa"** ya da Android'de **Paylaş → Voxa** da olur.
+
+Açarken ne yapılacağını seçersiniz:
+
+| Seçenek | Anlamı |
+|---|---|
+| **Bu cihazda sakla** | Listede kalır. Hiçbir yere gönderilmez. |
+| **Sunucuma da yükle** | Giriş gerekir. Yedeklenir, diğer cihazlarınızda da görünür. |
+| **Sadece görüntüle** | Uygulama kapanınca silinir. |
+
+## Kesitler (BT / MR)
+
+**Görünüm** seçenekleri: Dörtlü, Aksiyel, Koronal, Sagital, 3B, Diş (panoramik).
+
+| Ne yapmak istiyorsunuz | Fare | Dokunmatik |
+|---|---|---|
+| Kesit değiştirmek | Tekerlek (Shift ile 10'ar) | "Gez" aracıyla yukarı / aşağı sürükleyin |
+| Bir noktayı üç düzlemde görmek | Tıklayın | Dokunun |
+| Yakınlaştırmak | Ctrl + tekerlek | İki parmak |
+| Kaydırmak | Orta tuşla sürükleyin | İki parmak |
+| Parlaklık / kontrast | Sağ tuşla sürükleyin | "Parlaklık / kontrast" aracı |
+| Bir görünümü büyütmek | Çift tıklayın | Çift dokunun |
+
+- **Pencere:** Kemik, Yumuşak doku, Diş, Akciğer, Beyin, Karın hazır ayarları.
+- **Kesit kalınlığı:** ince kesit yerine kalın bir dilim (ortalama, MIP, MinIP).
+
+**Klavye:** N gez · W parlaklık · P kaydır · Z yakınlaştır · D mesafe · A açı · E alan · V nokta değeri · C artı işareti · R sıfırla · F tek görünüm / dörtlü · ok tuşları kesit.
+
+## Ölçüm
+
+**Mesafe**, **Açı**, **Alan** (ortalama değeriyle) ve **Nokta değeri** araçları araç çubuğundadır. Ölçümler dosyayla birlikte saklanır; sağdaki panelden silinir.
+
+Bazı röntgenlerde gerçek ölçek bilgisi yoktur; Voxa bu durumda ölçümlerin yaklaşık ya da piksel cinsinden olduğunu ekranda yazar.
+
+## 3 boyut
+
+Kemik, Diş, Yüz / cilt, Saydam hacim ve MIP görünümleri. **Eşik** kaydırıcısı hangi yoğunluktan itibaren yüzey sayılacağını belirler. Makas düğmesiyle modeli kırpabilirsiniz.
+
+Konik ışınlı BT'lerde (diş tomografisi) yoğunluk değerleri cihazdan cihaza değişir; yüzey eksik ya da gürültülü görünürse eşiği ayarlayın.
+
+## Diş: panoramik
+
+**Diş (panoramik)** görünümü çene eğrisini kendisi bulur. Beğenmezseniz **Eğriyi çiz** deyip diş dizisi boyunca noktaları kendiniz koyun. Panoramik üzerinde dokunduğunuz yerin **enine kesiti** gösterilir.
+
+## STL taramayı BT'ye yerleştirmek
+
+1. Sağdaki panelde taramanın altındaki **BT'ye yerleştir** düğmesine basın.
+2. Aynı yeri (örneğin bir diş tepesini) hem taramada hem BT'de işaretleyin. **En az 3 nokta**, birbirinden uzak seçin.
+3. **Hizala**, ardından isterseniz **İnce ayar**.
+4. Ekrandaki sapma değerine bakın, kesitlerde tarama çizgisinin dişlere oturup oturmadığını **gözle kontrol edin**, sonra **Kaydet**.
+
+## Dışa aktarma
+
+- Kamera düğmesi: ekrandaki görüntüyü kaydeder.
+- BT yüzeyini STL olarak kaydetme: 3B baskı veya CAD için.
+- Yerleştirilmiş taramayı **Hizalı STL** olarak alabilirsiniz.
+
+Dışa aktarılan dosyalar da hasta bilgisidir; kiminle paylaştığınıza dikkat edin.
+
+## Gizlilik
+
+- Hesapsız kullanımda dosyalarınız cihazınızdan çıkmaz; uygulama Quarc sunucusuna bağlanmaz. ("Güncelleme ara" düğmesi yalnızca GitHub'a bakar.)
+- "Bu cihazda sakla" dediğiniz dosya, giriş yapmış olsanız da gönderilmez.
+- **Hasta bilgilerini gizle** (göz simgesi) ad, numara ve doğum tarihini ekrandan kaldırır. Görüntünün **içine yazılmış** yazıları ya da belge ve fotoğrafları gizlemez.
+- Uygulamayı silerseniz cihazda saklanan dosyalar da silinir. Hesapsız kullanımda **yedek yoktur**: asıl dosyalarınızı ayrıca saklayın.
+
+## Hesap, yedek ve eşitleme (isteğe bağlı)
+
+Quarc sunucusu olanlar için: **Giriş yap** → dosyayı açarken **Sunucuma da yükle**, ya da kartın **⋮** menüsünden **Sunucuya yükle**. Sunucuya Tailscale bağlantısı üzerinden ulaşılır.
+
+| Menü | Ne olur |
+|---|---|
+| Cihazdan kaldır (sunucuda kalır) | Yer açar; istediğinizde yeniden indirirsiniz |
+| Sunucudan kaldır | Dosya bu cihazda kalır, diğer cihazlardaki kopyalar kaldırılır |
+| Her yerden sil | Sunucudan ve tüm cihazlardan silinir, geri alınamaz |

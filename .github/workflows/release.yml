@@ -1,0 +1,211 @@
+name: Release
+
+# Pushing a tag vMAJOR.MINOR.PATCH builds every platform and publishes one release.
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+jobs:
+  create-release:
+    permissions:
+      contents: write
+    runs-on: ubuntu-22.04
+    outputs:
+      release_id: ${{ steps.create.outputs.result }}
+    steps:
+      - name: Create draft release
+        id: create
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const tag = context.ref.replace('refs/tags/', '');
+            const table = [
+              '| Platform | Dosya / File |',
+              '|----------|--------------|',
+              '| Android | `Voxa-Android.apk` |',
+              '| Windows | `*_x64-setup.exe` |',
+              '| macOS (Apple Silicon, M1+) | `*_aarch64.dmg` |',
+              '| macOS (Intel) | `*_x64.dmg` |',
+            ];
+            const body = [
+              'DICOM ve STL görüntüleyici: kesitler, 3B, diş panoramiği, yüzey taramaları. RAR/ZIP arşivlerini doğrudan açar.',
+              'A DICOM and STL viewer: slices, 3D, dental panoramic, surface scans. Opens RAR/ZIP archives directly.',
+              '',
+              ...table,
+              '',
+              '**Hesap gerekmez.** Giriş yalnızca yedekleme ve eşitleme içindir. / **No account needed.** Signing in is only for backup and sync.',
+              '',
+              '- **Android:** kurarken "bilinmeyen kaynaklara izin ver". / allow installing from unknown sources.',
+              '- **Windows:** SmartScreen uyarısında "Ek bilgi → Yine de çalıştır". / on the SmartScreen warning choose "More info → Run anyway".',
+              '- **macOS:** uygulama Apple tarafından imzalı değil; ilk açılıştan sonra Sistem Ayarları → Gizlilik ve Güvenlik → "Yine de Aç". / not signed with an Apple certificate; after the first attempt use System Settings → Privacy & Security → "Open Anyway".',
+              '',
+              '⚠️ Voxa onaylı bir tıbbi cihaz değildir; tanı veya tedavi kararı için kullanılmamalıdır. / Voxa is not a certified medical device and must not be the basis for diagnosis or treatment decisions.',
+            ].join('\n');
+            const { data } = await github.rest.repos.createRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag_name: tag,
+              name: `Voxa ${tag}`,
+              body,
+              draft: true,
+              prerelease: false,
+            });
+            return data.id;
+
+  desktop:
+    needs: create-release
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            label: Windows
+          - platform: macos-latest
+            label: macOS (Apple Silicon)
+            rust-target: aarch64-apple-darwin
+            args: --target aarch64-apple-darwin
+          - platform: macos-latest
+            label: macOS (Intel)
+            rust-target: x86_64-apple-darwin
+            args: --target x86_64-apple-darwin
+
+    name: Build — ${{ matrix.label }}
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-target || '' }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      # The desktop build also builds the interface it carries.
+      - name: Install dependencies
+        run: |
+          npm ci --prefix frontend
+          npm ci --prefix desktop
+
+      - name: Set version from tag
+        working-directory: desktop/src-tauri
+        shell: bash
+        run: |
+          TAG=${GITHUB_REF#refs/tags/v}
+          node -e "const fs=require('fs'),c=JSON.parse(fs.readFileSync('tauri.conf.json','utf8'));c.version='${TAG}';fs.writeFileSync('tauri.conf.json',JSON.stringify(c,null,2)+'\n')"
+
+      - name: Build and upload
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          releaseId: ${{ needs.create-release.outputs.release_id }}
+          args: ${{ matrix.args || '' }}
+
+  android:
+    needs: create-release
+    permissions:
+      contents: write
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: |
+          npm ci --prefix frontend
+          npm ci --prefix mobile
+
+      - name: Build the interface the app carries
+        working-directory: frontend
+        env:
+          VITE_API_URL: https://quarcnet0.tail84500c.ts.net:4012
+        run: npm run build -- --outDir ../mobile/www --emptyOutDir
+
+      - name: Sync Capacitor
+        working-directory: mobile
+        run: npx cap sync android
+
+      - name: Set version from tag
+        working-directory: mobile/android
+        run: |
+          TAG=${GITHUB_REF#refs/tags/v}
+          # MAJOR*10000 + MINOR*100 + PATCH: always grows, as long as MINOR and PATCH stay under 100.
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$TAG"
+          CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          sed -i "s/versionCode [0-9]*/versionCode $CODE/" app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"$TAG\"/" app/build.gradle
+
+      - name: Decode and check the signing key
+        working-directory: mobile/android/app
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
+          if [ ! -s release.keystore ]; then echo "::error::KEYSTORE_BASE64 secret is missing or empty"; exit 1; fi
+          keytool -list -keystore release.keystore -storepass "$STORE_PASSWORD" -alias voxa \
+            || { echo "::error::Keystore could not be opened: wrong KEYSTORE_PASSWORD, bad KEYSTORE_BASE64, or no key with alias voxa"; exit 1; }
+
+      - name: Build signed release APK
+        working-directory: mobile/android
+        env:
+          KEYSTORE_PATH: release.keystore
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: voxa
+          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: chmod +x gradlew && ./gradlew assembleRelease
+
+      - name: Upload APK to release
+        uses: actions/github-script@v7
+        env:
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+        with:
+          script: |
+            const fs = require('fs');
+            const data = fs.readFileSync('mobile/android/app/build/outputs/apk/release/app-release.apk');
+            await github.rest.repos.uploadReleaseAsset({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: parseInt(process.env.RELEASE_ID),
+              name: 'Voxa-Android.apk',
+              data,
+            });
+
+  publish:
+    needs: [create-release, desktop, android]
+    permissions:
+      contents: write
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Publish release
+        uses: actions/github-script@v7
+        env:
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+        with:
+          script: |
+            await github.rest.repos.updateRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: process.env.RELEASE_ID,
+              draft: false,
+            });

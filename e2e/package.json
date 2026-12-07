@@ -1,0 +1,14 @@
+{
+  "name": "voxa-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "phantom": "node make-phantom.mjs out/phantom",
+    "test": "node run.mjs",
+    "sync": "node sync.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^23.0.0"
+  }
+}

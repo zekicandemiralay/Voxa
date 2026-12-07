@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-256 -256 1536 1536" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="154" y1="82" x2="870" y2="973">
+      <stop offset="0" stop-color="#5b6b8c"/><stop offset="0.45" stop-color="#2e3c5e"/><stop offset="1" stop-color="#0f172a"/>
+    </linearGradient>
+    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="328" cy="225" r="768">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/><stop offset="0.55" stop-color="#ffffff" stop-opacity="0.04"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.5"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.1"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.24"/>
+    </linearGradient>
+    <linearGradient id="face-top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4ecf6"/></linearGradient>
+    <linearGradient id="face-left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dbe4f0"/><stop offset="1" stop-color="#c3cfe0"/></linearGradient>
+    <linearGradient id="face-right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b4c2d7"/><stop offset="1" stop-color="#95a5bf"/></linearGradient>
+    <linearGradient id="slice" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#67e8f9" stop-opacity="0.92"/><stop offset="1" stop-color="#0891b2" stop-opacity="0.88"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#020617" flood-opacity="0.5"/>
+    </filter>
+    <filter id="glowing" x="-30%" y="-50%" width="160%" height="200%">
+      <feDropShadow dx="0" dy="0" stdDeviation="20" flood-color="#22d3ee" flood-opacity="0.75"/>
+    </filter>
+  </defs><g transform="translate(512 512) scale(1.08) translate(-512 -512)">
+  <g fill="#ffffff">
+    <polygon points="512,220 724,342 724,450 512,572 300,450 300,342"/>
+    <polygon points="300,574 512,696 724,574 724,682 512,804 300,682"/>
+  </g>
+  <path d="M242.76 512L512 666.94L781.24 512" fill="none" stroke="#ffffff" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

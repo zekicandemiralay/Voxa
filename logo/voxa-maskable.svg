@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-57 -57 1138 1138" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="154" y1="82" x2="870" y2="973">
+      <stop offset="0" stop-color="#5b6b8c"/><stop offset="0.45" stop-color="#2e3c5e"/><stop offset="1" stop-color="#0f172a"/>
+    </linearGradient>
+    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="328" cy="225" r="768">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/><stop offset="0.55" stop-color="#ffffff" stop-opacity="0.04"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.5"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.1"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.24"/>
+    </linearGradient>
+    <linearGradient id="face-top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e4ecf6"/></linearGradient>
+    <linearGradient id="face-left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dbe4f0"/><stop offset="1" stop-color="#c3cfe0"/></linearGradient>
+    <linearGradient id="face-right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b4c2d7"/><stop offset="1" stop-color="#95a5bf"/></linearGradient>
+    <linearGradient id="slice" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#67e8f9" stop-opacity="0.92"/><stop offset="1" stop-color="#0891b2" stop-opacity="0.88"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#020617" flood-opacity="0.5"/>
+    </filter>
+    <filter id="glowing" x="-30%" y="-50%" width="160%" height="200%">
+      <feDropShadow dx="0" dy="0" stdDeviation="20" flood-color="#22d3ee" flood-opacity="0.75"/>
+    </filter>
+  </defs><rect x="-57" y="-57" width="1138" height="1138" fill="url(#bg)"/><rect x="-57" y="-57" width="1138" height="1138" fill="url(#glow)"/><g transform="translate(512 512) scale(1.02) translate(-512 -512)">
+  <g filter="url(#shadow)">
+  <polygon points="512,452 724,574 512,696 300,574" fill="url(#face-top)"/>
+  <polygon points="300,574 512,696 512,804 300,682" fill="url(#face-left)"/>
+  <polygon points="512,696 724,574 724,682 512,804" fill="url(#face-right)"/>
+  <path d="M370.7 533.3L582.7 655.3M582.7 492.7L370.7 614.7M370.7 614.7L370.7 722.7M582.7 655.3L582.7 763.3M441.3 492.7L653.3 614.7M653.3 533.3L441.3 655.3M441.3 655.3L441.3 763.3M653.3 614.7L653.3 722.7" stroke="#7d90ad" stroke-width="5" stroke-opacity="0.55" fill="none"/>
+  <path d="M300 574L512 696L724 574M512 696V804" stroke="#ffffff" stroke-width="6" stroke-opacity="0.7" fill="none"/></g>
+  <g filter="url(#glowing)">
+    <polygon points="512,357.06 781.24,512 512,666.94 242.76,512" fill="url(#slice)" stroke="#a5f3fc" stroke-width="9" stroke-linejoin="round"/>
+  </g>
+  <g filter="url(#shadow)">
+  <polygon points="512,220 724,342 512,464 300,342" fill="url(#face-top)"/>
+  <polygon points="300,342 512,464 512,572 300,450" fill="url(#face-left)"/>
+  <polygon points="512,464 724,342 724,450 512,572" fill="url(#face-right)"/>
+  <path d="M370.7 301.3L582.7 423.3M582.7 260.7L370.7 382.7M370.7 382.7L370.7 490.7M582.7 423.3L582.7 531.3M441.3 260.7L653.3 382.7M653.3 301.3L441.3 423.3M441.3 423.3L441.3 531.3M653.3 382.7L653.3 490.7" stroke="#7d90ad" stroke-width="5" stroke-opacity="0.55" fill="none"/>
+  <path d="M300 342L512 464L724 342M512 464V572" stroke="#ffffff" stroke-width="6" stroke-opacity="0.7" fill="none"/></g></g>
+</svg>

@@ -1,0 +1,34 @@
+# Dependencies and build output
+node_modules/
+dist/
+frontend/public/cmaps/
+frontend/public/standard_fonts/
+mobile/www/
+e2e/out/
+
+# Server data, settings, backups, keys
+backend/data/
+.env
+.env.*
+!.env.example
+backup_*
+*.keystore
+*.jks
+keystore-password.txt
+*.log
+
+# Medical files never belong in this repository. The only exceptions are the
+# invented test archives.
+*.dcm
+*.DCM
+*.dicom
+*.stl
+*.STL
+*.rar
+*.RAR
+*.zip
+*.ZIP
+*.7z
+*.pdf
+*.PDF
+!frontend/test/fixtures/*.rar

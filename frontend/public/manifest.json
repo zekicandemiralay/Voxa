@@ -1,0 +1,14 @@
+{
+  "name": "Voxa",
+  "short_name": "Voxa",
+  "description": "DICOM ve STL görüntüleyici",
+  "lang": "tr",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0a0f1a",
+  "theme_color": "#111827",
+  "icons": [
+    { "src": "logo-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "logo-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

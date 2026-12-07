@@ -1,0 +1,19 @@
+{
+  "identifier": "default",
+  "description": "The window shows the app's own bundled page. fs:allow-read-file has no scope on purpose: src/main.rs allows exactly the files the person opened with the app, at the moment they open them; the save dialog does the same for the file being written.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "shell:allow-open",
+    "dialog:allow-save",
+    "fs:allow-write-file",
+    "fs:allow-read-file",
+    {
+      "identifier": "http:default",
+      "allow": [{ "url": "https://quarcnet0.tail84500c.ts.net:4012/*" }, { "url": "https://quarcnet0.tail84500c.ts.net:4006/*" }]
+    },
+    "allow-quarc-sso-peek",
+    "allow-quarc-sso-sync",
+    "allow-quarc-sso-open-store"
+  ]
+}

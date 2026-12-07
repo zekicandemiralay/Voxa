@@ -1,0 +1,528 @@
+// The 3D view: a ray-cast volume and any number of surface meshes together,
+// in patient space (millimetres).
+//
+// Drawing order, only when something changed:
+//   1. depth of the opaque meshes, off screen
+//   2. the opaque meshes on screen
+//   3. the volume, stopping at the mesh depth
+//   4. see-through meshes and markers
+import * as THREE from 'three';
+import { TrackballControls } from 'three/examples/jsm/controls/TrackballControls.js';
+import { smoothNormals } from '../core/mesh';
+import { fragmentShader, vertexShader } from './volumeShader';
+import { buildTextures, shrinkFactor, voxelBudget } from './volumeTexture';
+
+THREE.ColorManagement.enabled = false;
+
+const BACKGROUND = new THREE.Color('#05080f');
+
+const VIEWS = {
+  front: { from: [0, -1, 0], up: [0, 0, 1] },
+  back: { from: [0, 1, 0], up: [0, 0, 1] },
+  left: { from: [1, 0, 0], up: [0, 0, 1] },
+  right: { from: [-1, 0, 0], up: [0, 0, 1] },
+  top: { from: [0, 0, 1], up: [0, -1, 0] },
+  bottom: { from: [0, 0, -1], up: [0, -1, 0] },
+};
+// A lone surface scan has its own axes: z up, y away from the front.
+const MESH_VIEWS = { ...VIEWS, top: { from: [0, 0, 1], up: [0, 1, 0] }, bottom: { from: [0, 0, -1], up: [0, -1, 0] } };
+
+const OPAQUE = 1;
+const CLEAR = 2;
+
+export function createScene(container, { touch = false } = {}) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touch ? 1.5 : 2));
+  renderer.setClearColor(BACKGROUND);
+  renderer.autoClear = false;
+  renderer.domElement.style.touchAction = 'none';
+  renderer.domElement.style.display = 'block';
+  container.appendChild(renderer.domElement);
+
+  const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 0.1, 10000);
+  camera.layers.enableAll();
+  const scene = new THREE.Scene();
+  const volumeScene = new THREE.Scene();
+
+  const lights = new THREE.Group();
+  const ambient = new THREE.AmbientLight(0xffffff, 1.1);
+  const key = new THREE.DirectionalLight(0xffffff, 2.1);
+  key.position.set(-0.4, 0.5, 1);
+  const fill = new THREE.DirectionalLight(0xbfd4ff, 0.7);
+  fill.position.set(0.7, -0.3, 0.4);
+  for (const light of [ambient, key, fill]) light.layers.enableAll();
+  lights.add(key, key.target, fill, fill.target);
+  camera.add(lights);
+  scene.add(camera, ambient);
+
+  const controls = new TrackballControls(camera, renderer.domElement);
+  controls.rotateSpeed = 3;
+  controls.zoomSpeed = 1.2;
+  controls.panSpeed = 0.8;
+  controls.staticMoving = true;
+  controls.keys = ['', '', '']; // the viewer has its own shortcuts
+
+  const meshes = new Map(); // path -> { object, positions }
+  const markers = new THREE.Group();
+  scene.add(markers);
+
+  let volumeView = null; // { mesh, material, textures, source, low, high, volume }
+  let depthTarget = null;
+  let dirty = true;
+  let interacting = false;
+  let frame = 0;
+  let disposed = false;
+  let radius = 100;
+  const center = new THREE.Vector3();
+  let width = 1;
+  let height = 1;
+  let hasFramed = false;
+  let framedVolume = false;
+
+  const invalidate = () => {
+    dirty = true;
+  };
+
+  controls.addEventListener('change', invalidate);
+  controls.addEventListener('start', () => {
+    interacting = true;
+    invalidate();
+  });
+  controls.addEventListener('end', () => {
+    interacting = false;
+    invalidate();
+  });
+
+  function applyFrustum() {
+    const aspect = width / height;
+    const half = radius * 1.08;
+    camera.left = -half * Math.max(1, aspect);
+    camera.right = half * Math.max(1, aspect);
+    camera.top = half * Math.max(1, 1 / aspect);
+    camera.bottom = -half * Math.max(1, 1 / aspect);
+    camera.updateProjectionMatrix();
+    invalidate();
+  }
+
+  function resize() {
+    const rect = container.getBoundingClientRect();
+    width = Math.max(1, Math.round(rect.width));
+    height = Math.max(1, Math.round(rect.height));
+    renderer.setSize(width, height);
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    depthTarget?.dispose();
+    depthTarget = new THREE.WebGLRenderTarget(size.x, size.y, { depthTexture: new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType) });
+    controls.handleResize();
+    applyFrustum();
+  }
+  const observer = new ResizeObserver(resize);
+  observer.observe(container);
+  resize();
+
+  // ---- what to show ---------------------------------------------------------------
+
+  function bounds() {
+    const box = new THREE.Box3();
+    if (volumeView) {
+      volumeView.mesh.updateMatrixWorld(true);
+      box.union(volumeView.box.clone().applyMatrix4(volumeView.mesh.matrixWorld));
+    }
+    for (const { object } of meshes.values()) {
+      if (!object.visible) continue;
+      object.updateMatrixWorld(true);
+      object.geometry.computeBoundingBox();
+      box.union(object.geometry.boundingBox.clone().applyMatrix4(object.matrixWorld));
+    }
+    if (box.isEmpty()) box.set(new THREE.Vector3(-50, -50, -50), new THREE.Vector3(50, 50, 50));
+    return box;
+  }
+
+  function setView(name) {
+    const table = volumeView ? VIEWS : MESH_VIEWS;
+    const view = table[name] || table.front;
+    const box = bounds();
+    box.getCenter(center);
+    radius = Math.max(1, box.getSize(new THREE.Vector3()).length() / 2) * 0.85;
+    camera.up.set(...view.up);
+    camera.position.set(...view.from).multiplyScalar(radius * 4).add(center);
+    camera.near = 0.1;
+    camera.far = radius * 12;
+    camera.zoom = 1;
+    camera.lookAt(center);
+    controls.target.copy(center);
+    applyFrustum();
+    controls.update();
+    hasFramed = true;
+  }
+
+  /** Frames everything again without changing the direction of view. */
+  function refit() {
+    const direction = camera.position.clone().sub(controls.target).normalize();
+    const box = bounds();
+    box.getCenter(center);
+    radius = Math.max(1, box.getSize(new THREE.Vector3()).length() / 2) * 0.85;
+    camera.position.copy(direction).multiplyScalar(radius * 4).add(center);
+    camera.far = radius * 12;
+    camera.zoom = 1;
+    controls.target.copy(center);
+    camera.lookAt(center);
+    applyFrustum();
+  }
+
+  function setVolume(volume, { low, high, quality }) {
+    if (volumeView?.source === volume && volumeView.quality === quality) return volumeView.factor;
+    clearVolume();
+    const maxSize = renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE);
+    const factor = shrinkFactor(volume.dims, { budget: voxelBudget(quality, touch), maxSize });
+    const small = volume.downsample(factor);
+    const textures = buildTextures(small, low, high);
+
+    const geometry = new THREE.BoxGeometry(1, 1, 1);
+    geometry.translate(0.5, 0.5, 0.5);
+    const material = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader,
+      fragmentShader,
+      side: THREE.BackSide,
+      transparent: true,
+      depthTest: true,
+      depthWrite: true,
+      depthFunc: THREE.AlwaysDepth,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: {
+        voxels: { value: textures.voxels },
+        occupancy: { value: textures.occupancy },
+        meshDepth: { value: null },
+        useMeshDepth: { value: false },
+        resolution: { value: new THREE.Vector2() },
+        rayDirection: { value: new THREE.Vector3() },
+        textureToClip: { value: new THREE.Matrix4() },
+        clipToTexture: { value: new THREE.Matrix4() },
+        gradientToWorld: { value: new THREE.Matrix3() },
+        viewDirection: { value: new THREE.Vector3() },
+        voxelSize: { value: new THREE.Vector3(...small.dims.map((n) => 1 / n)) },
+        blockSize: { value: new THREE.Vector3(...textures.block) },
+        gridSize: { value: new THREE.Vector3(...textures.grid) },
+        clipMin: { value: new THREE.Vector3(0, 0, 0) },
+        clipMax: { value: new THREE.Vector3(1, 1, 1) },
+        stepLength: { value: 1 },
+        referenceStep: { value: Math.min(...small.spacing) },
+        mode: { value: 0 },
+        threshold: { value: 0.3 },
+        rampLow: { value: 0.2 },
+        rampHigh: { value: 0.8 },
+        density: { value: 0.5 },
+        lowColor: { value: new THREE.Color() },
+        highColor: { value: new THREE.Color('#e8dcc0') },
+      },
+    });
+
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.layers.set(0);
+    mesh.frustumCulled = false;
+    // texture coordinate (0..1) -> millimetres
+    const columns = small.axes.map((axis, n) => axis.map((c) => c * small.spacing[n] * small.dims[n]));
+    const corner = small.voxelToWorld([-0.5, -0.5, -0.5]);
+    mesh.matrix.set(columns[0][0], columns[1][0], columns[2][0], corner[0], columns[0][1], columns[1][1], columns[2][1], corner[1], columns[0][2], columns[1][2], columns[2][2], corner[2], 0, 0, 0, 1);
+    mesh.matrixAutoUpdate = false;
+    volumeScene.add(mesh);
+    mesh.updateMatrixWorld(true);
+
+    volumeView = { mesh, material, textures, source: volume, quality, factor, small, low, high, box: new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 1, 1)), settings: null };
+    if (!framedVolume) setView('front');
+    framedVolume = true;
+    invalidate();
+    return factor;
+  }
+
+  function clearVolume() {
+    if (!volumeView) return;
+    volumeScene.remove(volumeView.mesh);
+    volumeView.mesh.geometry.dispose();
+    volumeView.material.dispose();
+    volumeView.textures.voxels.dispose();
+    volumeView.textures.occupancy.dispose();
+    volumeView = null;
+    invalidate();
+  }
+
+  /**
+   * settings: { mode: 'surface'|'volume'|'mip', iso, low, high, density, color, lowColor, clip, visible }
+   * Values are in the volume's own units.
+   */
+  function setRendering(settings) {
+    if (!volumeView) return;
+    volumeView.settings = settings;
+    const u = volumeView.material.uniforms;
+    const scale = (value) => (value - volumeView.low) / (volumeView.high - volumeView.low);
+    u.mode.value = settings.mode === 'volume' ? 1 : settings.mode === 'mip' ? 2 : 0;
+    u.threshold.value = Math.min(0.999, Math.max(0.002, scale(settings.iso ?? 0)));
+    u.rampLow.value = scale(settings.low ?? 0);
+    u.rampHigh.value = scale(settings.high ?? 1);
+    u.density.value = settings.density ?? 0.35;
+    u.highColor.value.set(settings.color || '#e8dcc0');
+    u.lowColor.value.set(settings.lowColor || '#a4574a');
+    const clip = settings.clip || [[0, 1], [0, 1], [0, 1]];
+    u.clipMin.value.set(clip[0][0], clip[1][0], clip[2][0]);
+    u.clipMax.value.set(clip[0][1], clip[1][1], clip[2][1]);
+    volumeView.mesh.visible = settings.visible !== false;
+    invalidate();
+  }
+
+  /** list: [{ path, positions, color, opacity, visible, matrix? }] */
+  function setMeshes(list) {
+    const wanted = new Set(list.map((m) => m.path));
+    for (const [path, entry] of meshes) {
+      if (!wanted.has(path) || list.find((m) => m.path === path).positions !== entry.positions) {
+        scene.remove(entry.object);
+        entry.object.geometry.dispose();
+        entry.object.material.dispose();
+        meshes.delete(path);
+      }
+    }
+    let added = false;
+    for (const item of list) {
+      if (!item.positions) continue;
+      let entry = meshes.get(item.path);
+      if (!entry) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(item.positions, 3));
+        geometry.setAttribute('normal', new THREE.BufferAttribute(smoothNormals(item.positions), 3));
+        const material = new THREE.MeshPhongMaterial({ side: THREE.DoubleSide, shininess: 28, specular: 0x333333 });
+        const object = new THREE.Mesh(geometry, material);
+        object.matrixAutoUpdate = false;
+        scene.add(object);
+        entry = { object, positions: item.positions };
+        meshes.set(item.path, entry);
+        added = true;
+      }
+      const { object } = entry;
+      const clear = (item.opacity ?? 1) < 0.999;
+      object.material.color.set(item.color);
+      object.material.opacity = item.opacity ?? 1;
+      object.material.transparent = clear;
+      object.material.depthWrite = !clear;
+      object.material.needsUpdate = true;
+      object.layers.set(clear ? CLEAR : OPAQUE);
+      object.visible = item.visible !== false;
+      if (item.matrix) object.matrix.fromArray(item.matrix);
+      else object.matrix.identity();
+      object.matrixWorldNeedsUpdate = true;
+    }
+    if (added && !volumeView) {
+      if (hasFramed) refit();
+      else setView('top');
+    }
+    invalidate();
+  }
+
+  /** list: [{ point: [x,y,z], color, label }] drawn on top of everything. */
+  function setMarkers(list) {
+    for (const child of [...markers.children]) {
+      markers.remove(child);
+      child.material.map?.dispose();
+      child.material.dispose();
+    }
+    for (const item of list) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      ctx.beginPath();
+      ctx.arc(32, 32, 24, 0, Math.PI * 2);
+      ctx.fillStyle = item.color;
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#000';
+      ctx.stroke();
+      ctx.fillStyle = '#000';
+      ctx.font = 'bold 30px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(item.label ?? '', 32, 34);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false, depthWrite: false, sizeAttenuation: false, transparent: true }));
+      sprite.position.set(...item.point);
+      sprite.renderOrder = 10;
+      sprite.layers.set(CLEAR);
+      markers.add(sprite);
+    }
+    invalidate();
+  }
+
+  // ---- drawing ---------------------------------------------------------------------
+
+  function render() {
+    camera.updateMatrixWorld();
+    // Markers keep the same size on screen at any zoom.
+    for (const sprite of markers.children) sprite.scale.setScalar(((camera.top - camera.bottom) / camera.zoom) * (22 / height));
+
+    const opaque = [...meshes.values()].some((m) => m.object.visible && !m.object.material.transparent);
+    const showVolume = !!volumeView && volumeView.mesh.visible;
+
+    if (showVolume && opaque) {
+      camera.layers.set(OPAQUE);
+      renderer.setRenderTarget(depthTarget);
+      renderer.clear();
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+    }
+
+    renderer.clear();
+    camera.layers.set(OPAQUE);
+    renderer.render(scene, camera);
+
+    if (showVolume) {
+      const u = volumeView.material.uniforms;
+      const model = volumeView.mesh.matrixWorld;
+      const inverseModel = model.clone().invert();
+      const forward = camera.getWorldDirection(new THREE.Vector3());
+      u.viewDirection.value.copy(forward);
+      // The direction of one millimetre of travel, in texture units.
+      u.rayDirection.value.copy(forward).applyMatrix3(new THREE.Matrix3().setFromMatrix4(inverseModel));
+      u.gradientToWorld.value.setFromMatrix4(inverseModel).transpose();
+      u.textureToClip.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(model);
+      u.clipToTexture.value.copy(u.textureToClip.value).invert();
+      u.useMeshDepth.value = opaque;
+      u.meshDepth.value = opaque ? depthTarget.depthTexture : null;
+      renderer.getDrawingBufferSize(u.resolution.value);
+      const fine = Math.min(...volumeView.small.spacing);
+      u.stepLength.value = fine * (interacting ? 2 : 0.7);
+
+      camera.layers.set(0);
+      renderer.render(volumeScene, camera);
+    }
+
+    camera.layers.set(CLEAR);
+    renderer.render(scene, camera);
+    camera.layers.enableAll();
+  }
+
+  function loop() {
+    if (disposed) return;
+    frame = requestAnimationFrame(loop);
+    controls.update();
+    if (dirty) {
+      dirty = false;
+      render();
+      api.onRender?.();
+    }
+  }
+
+  // ---- reading back ----------------------------------------------------------------
+
+  /** The first surface under a screen position, as a world point, or null. */
+  function pick(clientX, clientY, { only } = {}) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const raycaster = new THREE.Raycaster();
+    camera.updateMatrixWorld();
+    raycaster.setFromCamera(ndc, camera);
+    raycaster.layers.enableAll();
+
+    let best = null;
+    if (only !== 'volume') {
+      const targets = [...meshes.entries()].filter(([, m]) => m.object.visible);
+      const hit = raycaster.intersectObjects(targets.map(([, m]) => m.object), false)[0];
+      if (hit) best = { point: hit.point.toArray(), distance: hit.distance, path: targets.find(([, m]) => m.object === hit.object)?.[0] };
+    }
+
+    const settings = volumeView?.settings;
+    if (only !== 'mesh' && volumeView && volumeView.mesh.visible && settings) {
+      const volume = volumeView.small;
+      const iso = settings.mode === 'surface' ? settings.iso : settings.mode === 'volume' ? (settings.low + settings.high) / 2 : null;
+      const origin = raycaster.ray.origin.toArray();
+      const direction = raycaster.ray.direction.toArray();
+      const step = Math.min(...volume.spacing) * 0.5;
+      const reach = radius * 12;
+      const clip = settings.clip || [[0, 1], [0, 1], [0, 1]];
+      let strongest = -Infinity;
+      let strongestAt = null;
+      let previous = 0;
+      for (let t = 0; t < reach; t += step) {
+        const world = [origin[0] + direction[0] * t, origin[1] + direction[1] * t, origin[2] + direction[2] * t];
+        const [i, j, k] = volume.worldToVoxel(world);
+        const inClip = [i, j, k].every((c, a) => (c + 0.5) / volume.dims[a] >= clip[a][0] && (c + 0.5) / volume.dims[a] <= clip[a][1]);
+        const v = inClip ? volume.sample(i, j, k) : null;
+        if (v === null) {
+          previous = t;
+          continue;
+        }
+        if (iso === null) {
+          if (v > strongest) {
+            strongest = v;
+            strongestAt = { point: world, distance: t };
+          }
+        } else if (v >= iso) {
+          let low = previous;
+          let high = t;
+          for (let n = 0; n < 8; n++) {
+            const mid = (low + high) / 2;
+            const p = volume.worldToVoxel([origin[0] + direction[0] * mid, origin[1] + direction[1] * mid, origin[2] + direction[2] * mid]);
+            if ((volume.sample(...p) ?? -Infinity) >= iso) high = mid;
+            else low = mid;
+          }
+          if (!best || high < best.distance) best = { point: [origin[0] + direction[0] * high, origin[1] + direction[1] * high, origin[2] + direction[2] * high], distance: high };
+          break;
+        }
+        previous = t;
+      }
+      if (iso === null && strongestAt && (!best || strongestAt.distance < best.distance)) best = strongestAt;
+    }
+    return best;
+  }
+
+  /** Where a world point appears, in pixels relative to the canvas. */
+  function project(point) {
+    const v = new THREE.Vector3(...point).project(camera);
+    return [((v.x + 1) / 2) * width, ((1 - v.y) / 2) * height];
+  }
+
+  /** Screen directions of the world axes, for the orientation marker. */
+  function axesOnScreen() {
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const back = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
+    return [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)].map((axis) => [axis.dot(right), -axis.dot(up), axis.dot(back)]);
+  }
+
+  function snapshot() {
+    render();
+    return new Promise((resolve) => renderer.domElement.toBlob(resolve, 'image/png'));
+  }
+
+  function dispose() {
+    disposed = true;
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    controls.dispose();
+    clearVolume();
+    setMeshes([]);
+    setMarkers([]);
+    depthTarget?.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+    renderer.domElement.remove();
+  }
+
+  const api = {
+    element: renderer.domElement,
+    setVolume,
+    clearVolume,
+    setRendering,
+    setMeshes,
+    setMarkers,
+    setView,
+    refit,
+    pick,
+    project,
+    axesOnScreen,
+    snapshot,
+    invalidate,
+    dispose,
+    onRender: null,
+  };
+  loop();
+  return api;
+}

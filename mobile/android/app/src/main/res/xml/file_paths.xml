@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Exported pictures and STL files being shared. -->
+    <cache-path name="exports" path="export/" />
+    <!-- A downloaded update. -->
+    <external-files-path name="downloads" path="Download/" />
+</paths>

@@ -1,0 +1,84 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: App and server
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        run: |
+          npm ci --prefix frontend
+          npm ci --prefix backend
+          npm ci --prefix e2e
+
+      - name: Unit tests
+        run: |
+          npm test --prefix frontend
+          npm test --prefix backend
+
+      - name: Build
+        run: npm run build --prefix frontend
+
+      - name: Browser tests (the viewer, on an invented case)
+        working-directory: e2e
+        run: npm test
+
+      - name: Browser tests (two devices and the real server)
+        working-directory: e2e
+        run: npm run sync
+
+      - name: Keep screenshots of a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: |
+            e2e/out/shots
+            e2e/out/*.png
+          if-no-files-found: ignore
+
+  server:
+    name: Server containers
+    runs-on: ubuntu-22.04
+    env:
+      JWT_SECRET: ci-only-secret
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: A throwaway certificate where the server keeps its real one
+        run: |
+          sudo mkdir -p /var/lib/tailscale/certs
+          sudo openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=quarcnet0.tail84500c.ts.net" \
+            -keyout /var/lib/tailscale/certs/quarcnet0.tail84500c.ts.net.key \
+            -out /var/lib/tailscale/certs/quarcnet0.tail84500c.ts.net.crt
+
+      - name: A stand-in for the shared login service
+        run: |
+          docker network create quarcnet-shared
+          docker run -d --name quarc-auth --network quarcnet-shared -e JWT_SECRET node:22-alpine \
+            node -e "require('http').createServer((q,r)=>{r.writeHead(401,{'content-type':'application/json'});r.end('{}')}).listen(3002)"
+
+      - name: Start
+        run: docker compose up -d --build
+
+      - name: Check the running system
+        run: |
+          for i in $(seq 1 30); do curl -skf https://localhost:4012/api/health && break; sleep 2; done
+          bash check.sh
+
+      - name: Logs of a failure
+        if: failure()
+        run: docker compose logs --no-color | tail -n 100
