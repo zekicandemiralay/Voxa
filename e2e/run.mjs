@@ -260,14 +260,57 @@ async function main() {
     await h.wait('[data-testid=pane3d][data-ready=true]');
     await h.shot('14-stl');
 
+    step('the ruler on a scan: each measurement can be deleted, and reset restores the view');
+    const truth = scanToPatient();
+    const cusps = [1, 7, 12].map((n) => [TEETH[n].x + 0.5, TEETH[n].y, -12 + TEETH[n].height / 2 - 0.1]);
+    const tips = cusps.map((cusp) => unapply(truth, cusp));
+    const onScan = (point) =>
+      page.evaluate((target) => {
+        const scene = document.querySelector('[data-testid=pane3d] > div').voxaScene;
+        const rect = scene.element.getBoundingClientRect();
+        const [x, y] = scene.project(target);
+        return [rect.left + x, rect.top + y];
+      }, point);
+    const labels = () => page.$$eval('[data-testid=measurement-label]', (list) => list.map((e) => e.textContent));
+    const apart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+    await h.click('[data-testid=tool-distance]');
+    for (const tip of [tips[0], tips[1], tips[1], tips[2]]) {
+      await page.mouse.click(...(await onScan(tip)));
+      await sleep(150);
+    }
+    // Sorted: the labels are not necessarily in the order they were made.
+    const ascending = (list) => list.sort((a, b) => a - b);
+    const shown = ascending((await labels()).map((s) => Number(/[\d.,]+/.exec(s)[0].replace(',', '.'))));
+    const real = ascending([apart(tips[0], tips[1]), apart(tips[1], tips[2])]);
+    assert.equal(shown.length, 2);
+    assert.ok(shown.every((value, i) => Math.abs(value - real[i]) < 1.5), `measured ${shown} mm on the scan`);
+    await h.shot('14b-stl-ruler');
+    for (const left of [1, 0]) {
+      await h.click('[data-testid=measurement-label] button');
+      await sleep(200);
+      assert.equal((await labels()).length, left);
+    }
+    assert.equal((await page.$$('[data-testid=measurement-row]')).length, 2); // the two on the CT stay
+
+    await h.click('[data-testid=tool-navigate]');
+    const home = await onScan(tips[0]);
+    const view = await h.box('[data-testid=pane3d]');
+    const middle = [view.x + view.width / 2, view.y + view.height / 2];
+    await h.drag(middle, [middle[0] + 160, middle[1] + 90]);
+    await page.mouse.wheel({ deltaY: -400 });
+    await sleep(500);
+    assert.ok(apart(await onScan(tips[0]), home) > 20, 'turning did not move the view');
+    await h.click('[data-testid=reset]');
+    await sleep(500);
+    const off = apart(await onScan(tips[0]), home);
+    assert.ok(off < 1, `reset left the view ${off.toFixed(1)} px away`);
+
     step('place the scan on the CT by matching three points, then fine-tune');
     await h.click('[data-testid=align-button]');
     await h.wait('[data-testid=align] [data-testid=align-ct] [data-testid=pane3d][data-ready=true]');
     await h.wait('[data-testid=align] [data-testid=align-scan] [data-testid=pane3d][data-ready=true]');
     await sleep(600);
-    const truth = scanToPatient();
-    const cusps = [1, 7, 12].map((n) => [TEETH[n].x + 0.5, TEETH[n].y, -12 + TEETH[n].height / 2 - 0.1]);
-    const aim = (side, point, view) =>
+    const aim =(side, point, view) =>
       page.evaluate(
         async (selector, target, viewName) => {
           const holder = [...document.querySelectorAll(`${selector} [data-testid=pane3d] > div`)][0];
@@ -442,6 +485,15 @@ async function main() {
     await p.click('[data-testid=panel-button]');
     await p.wait('[data-testid=side-panel]');
     await p.shot('23-phone-panel');
+
+    step('the eraser deletes all measurements, after asking');
+    await phone.reload({ waitUntil: 'networkidle0' });
+    await p.wait('[data-testid=volume-view]');
+    await p.click('[data-testid=clear-measurements]');
+    await p.click('[role=dialog] button[type=submit]');
+    await phone.waitForFunction(() => !document.querySelector('[data-testid=clear-measurements]'), { timeout: 10000 });
+    await sleep(500);
+    assert.equal((await p.stored()).cases[0].state.annotations.filter((a) => !a.del).length, 0);
 
     assert.deepEqual(errors, []);
     console.log(`\nall ${steps} steps passed — screenshots in ${SHOTS}`);

@@ -1,7 +1,7 @@
 // The 3D view: the scan rendered as a volume, surface scans, or both.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Camera, Scissors, Rotate3d } from 'lucide-react';
+import { Camera, Scissors, Rotate3d, X } from 'lucide-react';
 import useViewer from './viewerStore';
 import useSettings from '../store/settingsStore';
 import { createScene } from './scene3d';
@@ -48,6 +48,7 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
   const renderRef = useRef(render);
   renderRef.current = render;
   const annotations = useViewer((s) => s.annotations);
+  const resetCount = useViewer((s) => s.resetCount);
   const storeTool = useViewer((s) => s.tool);
   const title = useViewer((s) => s.record?.title);
   const quality = useSettings((s) => s.quality3d);
@@ -131,6 +132,21 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
 
   useEffect(() => setPlacing([]), [tool, spaceId, setPlacing]);
 
+  // "Reset" puts the view back as it started. Measurements are the person's notes,
+  // not part of the view: they stay, and have their own delete buttons.
+  const seenReset = useRef(resetCount);
+  useEffect(() => {
+    if (seenReset.current === resetCount) return;
+    seenReset.current = resetCount;
+    setPlacing([]);
+    setClipping(false);
+    scene.current?.reset();
+    if (showVolume) {
+      const state = useViewer.getState();
+      state.set({ render: { ...state.render, shift: 0, density: undefined, clip: [[0, 1], [0, 1], [0, 1]] } });
+    }
+  }, [resetCount, showVolume, setPlacing]);
+
   // A tap (not a drag) picks a point on whatever surface is under it.
   useEffect(() => {
     const api = scene.current;
@@ -143,8 +159,9 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
     };
     const up = (e) => {
       touches = Math.max(0, touches - 1);
-      if (!start || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > TAP_MOVE) return;
-      start = null;
+      const from = start;
+      start = null; // a later release elsewhere (a button) must not count as a tap
+      if (!from || Math.hypot(e.clientX - from[0], e.clientY - from[1]) > TAP_MOVE) return;
       if (!onPick && !measuring) return;
       const hit = api.pick(e.clientX, e.clientY, { only });
       if (!hit) return;
@@ -195,22 +212,29 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
       <div ref={holder} className="absolute inset-0" onDoubleClick={measuring || onPick ? undefined : onDouble} />
 
       <svg className="pointer-events-none absolute inset-0 h-full w-full">
-        {projected.map(({ item, points }) => {
-          const text = item.kind === 'angle' ? `${angleDeg(...item.points).toFixed(1)}°` : formatMm(distance(item.points[0], item.points[1]));
-          const at = points[item.kind === 'angle' ? 1 : points.length - 1];
-          return (
-            <g key={item.id}>
-              <polyline points={points.map((p) => p.join(',')).join(' ')} fill="none" stroke="#facc15" strokeWidth="1.5" />
-              {points.map((p, i) => (
-                <circle key={i} cx={p[0]} cy={p[1]} r="3.5" fill="#facc15" stroke="#000" />
-              ))}
-              <text x={at[0] + 8} y={at[1] + 16} fill="#facc15" fontSize="12" style={{ paintOrder: 'stroke', stroke: '#000', strokeWidth: 3 }}>
-                {text}
-              </text>
-            </g>
-          );
-        })}
+        {projected.map(({ item, points }) => (
+          <g key={item.id}>
+            <polyline points={points.map((p) => p.join(',')).join(' ')} fill="none" stroke="#facc15" strokeWidth="1.5" />
+            {points.map((p, i) => (
+              <circle key={i} cx={p[0]} cy={p[1]} r="3.5" fill="#facc15" stroke="#000" />
+            ))}
+          </g>
+        ))}
       </svg>
+
+      {projected.map(({ item, points }) => {
+        const at = points[item.kind === 'angle' ? 1 : points.length - 1];
+        return (
+          <div key={item.id} className="pointer-events-none absolute flex items-center gap-1 whitespace-nowrap rounded-md bg-black/70 py-0.5 pl-1.5 pr-0.5 text-xs text-yellow-300" style={{ left: at[0] + 8, top: at[1] + 6 }} data-testid="measurement-label">
+            {item.kind === 'angle' ? `${angleDeg(...item.points).toFixed(1)}°` : formatMm(distance(item.points[0], item.points[1]))}
+            {!onPick && (
+              <button type="button" className="pointer-events-auto inline-flex h-6 w-6 items-center justify-center rounded text-slate-300 hover:bg-white/15 hover:text-red-400" onClick={() => useViewer.getState().removeAnnotation(item.id)} aria-label={t('viewer.deleteMeasurement')} title={t('viewer.deleteMeasurement')}>
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        );
+      })}
 
       {axes && showVolume && (
         <svg className="pointer-events-none absolute bottom-2 left-2" width="72" height="72" viewBox="-36 -36 72 72">

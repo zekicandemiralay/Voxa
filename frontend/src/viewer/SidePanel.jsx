@@ -217,6 +217,9 @@ export default function SidePanel({ series, models, documents, onSelect, onAlign
         </Section>
       )}
 
+      {/* Near the top, so a measurement can be found and deleted without scrolling. */}
+      <Measurements />
+
       {series.length > 0 && (
         <Section title={t('viewer.series')} icon={Layers}>
           {series.map((s) => {
@@ -253,8 +256,6 @@ export default function SidePanel({ series, models, documents, onSelect, onAlign
           ))}
         </Section>
       )}
-
-      <Measurements />
 
       <div className="space-y-2 p-3">
         {volume && (

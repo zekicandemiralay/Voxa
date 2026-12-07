@@ -52,7 +52,9 @@ Açarken ne yapılacağını seçersiniz:
 
 ## Ölçüm
 
-**Mesafe**, **Açı**, **Alan** (ortalama değeriyle) ve **Nokta değeri** araçları araç çubuğundadır. Ölçümler dosyayla birlikte saklanır; sağdaki panelden silinir.
+**Mesafe**, **Açı**, **Alan** (ortalama değeriyle) ve **Nokta değeri** araçları araç çubuğundadır. Ölçümler dosyayla birlikte saklanır.
+
+**Silmek için:** 3B görünümde ve STL modellerinde ölçümün yanındaki **✕** düğmesine basın. Kesit görüntülerinde sağdaki paneldeki **Ölçümler** listesini kullanın. Araç çubuğundaki **silgi** düğmesi dosyadaki bütün ölçümleri (onay isteyerek) siler. **Sıfırla** yalnızca görünümü ilk haline getirir, ölçümleri silmez.
 
 Bazı röntgenlerde gerçek ölçek bilgisi yoktur; Voxa bu durumda ölçümlerin yaklaşık ya da piksel cinsinden olduğunu ekranda yazar.
 

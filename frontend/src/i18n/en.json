@@ -269,6 +269,8 @@
     "documents": "Documents",
     "measurements": "Measurements",
     "clearAll": "Delete all",
+    "clearMeasurements": "Delete measurements",
+    "deleteMeasurement": "Delete measurement",
     "confirmClear": "Delete all measurements in this case?",
     "visibility": "Show / hide",
     "color": "Colour",

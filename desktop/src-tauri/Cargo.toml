@@ -1,6 +1,6 @@
 [package]
 name = "voxa"
-version = "1.0.0"
+version = "1.0.1"
 description = "Voxa: DICOM and STL viewer"
 edition = "2021"
 

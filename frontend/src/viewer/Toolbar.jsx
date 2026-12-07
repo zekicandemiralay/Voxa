@@ -1,8 +1,8 @@
 // Tools and display settings.
 import { useTranslation } from 'react-i18next';
-import { Camera, CircleDashed, Contrast, Crosshair, Hand, Layers, MousePointer2, Pipette, RotateCcw, Ruler, SunMedium, Triangle, ZoomIn } from 'lucide-react';
+import { Camera, CircleDashed, Contrast, Crosshair, Eraser, Hand, Layers, MousePointer2, Pipette, RotateCcw, Ruler, SunMedium, Triangle, ZoomIn } from 'lucide-react';
 import useViewer from './viewerStore';
-import { Menu, MenuItem } from '../components/ui';
+import { Menu, MenuItem, askConfirm } from '../components/ui';
 import { presetsFor } from '../core/window';
 
 export const TOOLS = [
@@ -38,6 +38,7 @@ export default function Toolbar({ tools, volumeControls, imageControls, onCaptur
   const slab = useViewer((s) => s.slab);
   const slabMode = useViewer((s) => s.slabMode);
   const showCross = useViewer((s) => s.showCross);
+  const measured = useViewer((s) => s.annotations.some((a) => !a.del));
   const set = useViewer((s) => s.set);
 
   return (
@@ -139,6 +140,16 @@ export default function Toolbar({ tools, volumeControls, imageControls, onCaptur
         }}
         testid="reset"
       />
+      {measured && (
+        <Button
+          icon={Eraser}
+          label={t('viewer.clearMeasurements')}
+          onClick={async () => {
+            if (await askConfirm(t('viewer.confirmClear'))) useViewer.getState().clearAnnotations(() => true);
+          }}
+          testid="clear-measurements"
+        />
+      )}
       {onCapture && <Button icon={Camera} label={t('viewer.saveImage')} onClick={onCapture} testid="capture" />}
     </div>
   );

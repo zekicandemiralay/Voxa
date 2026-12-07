@@ -269,6 +269,8 @@
     "documents": "Belgeler",
     "measurements": "Ölçümler",
     "clearAll": "Tümünü sil",
+    "clearMeasurements": "Ölçümleri sil",
+    "deleteMeasurement": "Ölçümü sil",
     "confirmClear": "Bu dosyadaki tüm ölçümler silinsin mi?",
     "visibility": "Göster / gizle",
     "color": "Renk",

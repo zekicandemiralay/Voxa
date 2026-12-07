@@ -156,6 +156,9 @@ export function createScene(container, { touch = false } = {}) {
     hasFramed = true;
   }
 
+  /** Back to how the view first appeared: direction, zoom and position. */
+  const reset = () => setView(volumeView ? 'front' : 'top');
+
   /** Frames everything again without changing the direction of view. */
   function refit() {
     const direction = camera.position.clone().sub(controls.target).normalize();
@@ -514,6 +517,7 @@ export function createScene(container, { touch = false } = {}) {
     setMeshes,
     setMarkers,
     setView,
+    reset,
     refit,
     pick,
     project,
