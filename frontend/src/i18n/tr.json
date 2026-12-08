@@ -454,7 +454,7 @@
     "requirement": {
       "system": {
         "name": "Sistem",
-        "minimum": "Windows 10/11 (64 bit) veya macOS 12+",
+        "minimum": "Windows 10/11 (64 bit) veya macOS 13.4+",
         "recommended": "Aynı"
       },
       "memory": {
@@ -511,7 +511,7 @@
       "engine": "Model çalıştırılamadı. Windows'ta Microsoft Visual C++ Yeniden Dağıtılabilir Paketi'ni (x64) kurmanız gerekebilir.",
       "too-large": "Bu taramada dişlerin olduğu bölge model için çok büyük.",
       "no-teeth": "Bu taramada diş bulunamadı.",
-      "unsupported": "Bu bilgisayarda desteklenmiyor.",
+      "unsupported": "Bu bilgisayarda desteklenmiyor. Mac'te macOS 13.4 veya üzeri gerekir.",
       "busy": "Başka bir işlem sürüyor. Bitince tekrar deneyin.",
       "not-installed": "Model kurulu değil.",
       "failed": "Bir şeyler ters gitti. Tekrar deneyin."

@@ -87,7 +87,7 @@ Windows ve Mac uygulamalarında. Uygulamayla birlikte gelmez: isterseniz indirir
 
 | | En az | Önerilen |
 |---|---|---|
-| Sistem | Windows 10/11 (64 bit) veya macOS 12+ | aynı |
+| Sistem | Windows 10/11 (64 bit) veya macOS 13.4+ | aynı |
 | Bellek (RAM) | 8 GB | 16 GB |
 | İşlemci | 4 çekirdek | 6 çekirdek veya üzeri |
 | Boş disk alanı | 600 MB | 1 GB |

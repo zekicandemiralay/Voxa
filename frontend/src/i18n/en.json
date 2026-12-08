@@ -454,7 +454,7 @@
     "requirement": {
       "system": {
         "name": "System",
-        "minimum": "Windows 10/11 (64-bit) or macOS 12+",
+        "minimum": "Windows 10/11 (64-bit) or macOS 13.4+",
         "recommended": "The same"
       },
       "memory": {
@@ -511,7 +511,7 @@
       "engine": "The model could not be run. On Windows you may need to install the Microsoft Visual C++ Redistributable (x64).",
       "too-large": "The region with the teeth in this scan is too large for the model.",
       "no-teeth": "No teeth were found in this scan.",
-      "unsupported": "Not supported on this computer.",
+      "unsupported": "Not supported on this computer. On a Mac it needs macOS 13.4 or later.",
       "busy": "Something else is still running. Try again when it is done.",
       "not-installed": "The model is not installed.",
       "failed": "Something went wrong. Try again."

@@ -33,7 +33,7 @@ A trained model that finds every tooth in a dental cone-beam CT, in the Windows 
 
 | | Minimum | Recommended |
 |---|---|---|
-| System | Windows 10/11 64-bit, or macOS 12+ | same |
+| System | Windows 10/11 64-bit, or macOS 13.4+ (the rest of Voxa runs on macOS 12) | same |
 | Memory | 8 GB | 16 GB |
 | Processor | 4 cores | 6 cores or more |
 | Free disk | 600 MB | 1 GB |
