@@ -180,7 +180,7 @@
       "coronal": "Koronal",
       "sagittal": "Sagital",
       "3d": "3B",
-      "pano": "Diş (panoramik)"
+      "pano": "Panoramik"
     },
     "tool": {
       "navigate": "Gez",
@@ -192,7 +192,19 @@
       "roi": "Alan",
       "probe": "Nokta değeri"
     },
-    "window": "Pencere",
+    "toolShort": {
+      "navigate": "Gez",
+      "window": "Kontrast",
+      "pan": "Kaydır",
+      "zoom": "Büyüt",
+      "distance": "Mesafe",
+      "angle": "Açı",
+      "roi": "Alan",
+      "probe": "Değer"
+    },
+    "window": "Hazır parlaklık / kontrast ayarları",
+    "presetCaption": "Hazır ayar",
+    "slabCaption": "Kalınlık",
     "custom": "Elle",
     "windowPreset": {
       "file": "Dosyadaki",
@@ -206,8 +218,14 @@
     },
     "invert": "Negatif",
     "slab": "Kesit kalınlığı",
-    "thin": "İnce",
-    "crosshair": "Artı işareti",
+    "thin": "Tek kesit",
+    "crosshair": "Kesit çizgileri",
+    "short": {
+      "crosshair": "Çizgiler",
+      "invert": "Negatif",
+      "clear": "Temizle",
+      "picture": "Resim"
+    },
     "reset": "Sıfırla",
     "saveImage": "Görüntüyü kaydet",
     "saveFile": "Dosyayı kaydet",
@@ -455,10 +473,12 @@
     "notFound": "bulunamadı",
     "view": {
       "label": "Gösterim",
-      "teeth": "Dişler",
-      "both": "Taramayla",
-      "scan": "Tarama"
+      "teeth": "Yalnız dişler",
+      "both": "BT ile",
+      "scan": "Yalnız BT"
     },
+    "fold": "Paneli küçült",
+    "unfold": "Paneli aç",
     "numbers": "Diş numaraları",
     "save": "STL kaydet",
     "discard": "Sonucu sil",

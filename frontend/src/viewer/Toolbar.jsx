@@ -18,10 +18,27 @@ export const TOOLS = [
 
 const SLABS = [0, 1, 2, 5, 10, 20, 40];
 
-function Button({ icon: Icon, label, active, onClick, testid }) {
+/** `name` is shown under the icon; `label`, the full name with its key, is the tooltip. */
+function Button({ icon: Icon, name, label, active, onClick, testid }) {
   return (
     <button type="button" className={`tool ${active ? 'tool-on' : ''}`} onClick={onClick} title={label} aria-label={label} aria-pressed={active} data-testid={testid}>
       <Icon size={18} />
+      <span className="tool-name" aria-hidden="true">
+        {name}
+      </span>
+    </button>
+  );
+}
+
+/** A menu's button: what it sets, above what it is set to. */
+function MenuButton({ icon: Icon, caption, value, label, active, onClick, testid }) {
+  return (
+    <button type="button" className={`tool !flex-row gap-1.5 !px-2.5 ${active ? 'tool-on' : ''}`} onClick={onClick} title={label} aria-label={`${label}: ${value}`} data-testid={testid}>
+      <Icon size={18} />
+      <span className="flex flex-col items-start gap-0.5 text-left">
+        <span className="tool-name text-slate-400">{caption}</span>
+        <span className="whitespace-nowrap text-xs leading-none">{value}</span>
+      </span>
     </button>
   );
 }
@@ -44,7 +61,7 @@ export default function Toolbar({ tools, volumeControls, imageControls, onCaptur
   return (
     <div className="flex items-center gap-1 overflow-x-auto px-2 py-1.5" role="toolbar">
       {TOOLS.filter((item) => tools.includes(item.id)).map((item) => (
-        <Button key={item.id} icon={item.icon} label={`${t(`viewer.tool.${item.id}`)} (${item.key})`} active={tool === item.id} onClick={() => set({ tool: item.id })} testid={`tool-${item.id}`} />
+        <Button key={item.id} icon={item.icon} name={t(`viewer.toolShort.${item.id}`)} label={`${t(`viewer.tool.${item.id}`)} (${item.key})`} active={tool === item.id} onClick={() => set({ tool: item.id })} testid={`tool-${item.id}`} />
       ))}
 
       {volumeControls && volume && (
@@ -53,10 +70,14 @@ export default function Toolbar({ tools, volumeControls, imageControls, onCaptur
           <Menu
             align="left"
             button={(toggle) => (
-              <button type="button" className="tool !w-auto gap-1.5 !px-2.5 text-xs" onClick={toggle} title={t('viewer.window')} data-testid="window-menu">
-                <SunMedium size={18} />
-                <span className="whitespace-nowrap">{preset === 'custom' ? t('viewer.custom') : t(`viewer.windowPreset.${preset}`)}</span>
-              </button>
+              <MenuButton
+                icon={SunMedium}
+                caption={t('viewer.presetCaption')}
+                value={preset === 'custom' ? t('viewer.custom') : t(`viewer.windowPreset.${preset}`)}
+                label={t('viewer.window')}
+                onClick={toggle}
+                testid="window-menu"
+              />
             )}
           >
             {(close) => (
@@ -88,10 +109,7 @@ export default function Toolbar({ tools, volumeControls, imageControls, onCaptur
           <Menu
             align="left"
             button={(toggle) => (
-              <button type="button" className={`tool !w-auto gap-1.5 !px-2.5 text-xs ${slab ? 'tool-on' : ''}`} onClick={toggle} title={t('viewer.slab')} data-testid="slab-menu">
-                <Layers size={18} />
-                <span className="whitespace-nowrap">{slab ? `${slab} mm` : t('viewer.thin')}</span>
-              </button>
+              <MenuButton icon={Layers} caption={t('viewer.slabCaption')} value={slab ? `${slab} mm` : t('viewer.thin')} label={t('viewer.slab')} active={!!slab} onClick={toggle} testid="slab-menu" />
             )}
           >
             {(close) => (
@@ -123,15 +141,16 @@ export default function Toolbar({ tools, volumeControls, imageControls, onCaptur
               </>
             )}
           </Menu>
-          <Button icon={Crosshair} label={`${t('viewer.crosshair')} (C)`} active={showCross} onClick={() => set({ showCross: !showCross })} />
+          <Button icon={Crosshair} name={t('viewer.short.crosshair')} label={`${t('viewer.crosshair')} (C)`} active={showCross} onClick={() => set({ showCross: !showCross })} />
         </>
       )}
 
-      {imageControls && <Button icon={SunMedium} label={t('viewer.invert')} active={stackInvert} onClick={() => set({ stackInvert: !stackInvert })} />}
+      {imageControls && <Button icon={SunMedium} name={t('viewer.short.invert')} label={t('viewer.invert')} active={stackInvert} onClick={() => set({ stackInvert: !stackInvert })} />}
 
       <span className="mx-1 h-6 w-px shrink-0 bg-edge" />
       <Button
         icon={RotateCcw}
+        name={t('viewer.reset')}
         label={`${t('viewer.reset')} (R)`}
         onClick={() => {
           const state = useViewer.getState();
@@ -143,6 +162,7 @@ export default function Toolbar({ tools, volumeControls, imageControls, onCaptur
       {measured && (
         <Button
           icon={Eraser}
+          name={t('viewer.short.clear')}
           label={t('viewer.clearMeasurements')}
           onClick={async () => {
             if (await askConfirm(t('viewer.confirmClear'))) useViewer.getState().clearAnnotations(() => true);
@@ -150,7 +170,7 @@ export default function Toolbar({ tools, volumeControls, imageControls, onCaptur
           testid="clear-measurements"
         />
       )}
-      {onCapture && <Button icon={Camera} label={t('viewer.saveImage')} onClick={onCapture} testid="capture" />}
+      {onCapture && <Button icon={Camera} name={t('viewer.short.picture')} label={t('viewer.saveImage')} onClick={onCapture} testid="capture" />}
     </div>
   );
 }

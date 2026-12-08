@@ -53,8 +53,12 @@ input[type='range'] {
   .icon-btn {
     @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white;
   }
+  /* A tool shows its name under its icon: phones and tablets have no tooltips. */
   .tool {
-    @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-slate-300 hover:bg-white/10 hover:text-white;
+    @apply inline-flex h-11 min-w-[2.75rem] shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-transparent px-1 text-slate-300 hover:bg-white/10 hover:text-white;
+  }
+  .tool-name {
+    @apply whitespace-nowrap text-[10px] leading-none;
   }
   .tool-on {
     @apply border-accent/60 bg-accent/15 text-accent;

@@ -65,6 +65,8 @@ function packJaws() {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let steps = 0;
 const step = (name) => console.log(`  ${++steps}. ${name}`);
+// Controls on screen that say nothing of what they do, found on every screenshot.
+const unnamed = [];
 
 function helpers(page) {
   const wait = (selector, timeout = 60000) => page.waitForSelector(selector, { timeout });
@@ -90,6 +92,19 @@ function helpers(page) {
   const shot = async (name) => {
     await sleep(500);
     await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+    // A button or box with only an icon needs a name: for screen readers, and as the
+    // tooltip that explains it.
+    const found = await page.evaluate(() => {
+      const visible = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+      const named = (el) => {
+        const by = (el.getAttribute('aria-labelledby') || '').split(' ').map((id) => document.getElementById(id)?.textContent || '');
+        if ([el.getAttribute('aria-label'), el.getAttribute('title'), ...by].some((s) => s?.trim())) return true;
+        if (el.tagName === 'BUTTON' || el.getAttribute('role') === 'button') return !!el.textContent.trim();
+        return [...(el.labels || [])].some((label) => label.textContent.trim());
+      };
+      return [...document.querySelectorAll('button, [role=button], select, input:not([type=hidden]), textarea')].filter((el) => visible(el) && !named(el)).map((el) => el.outerHTML.slice(0, 200));
+    });
+    for (const html of found) unnamed.push(`${name}: ${html}`);
   };
   const box = async (selector) => (await wait(selector)).boundingBox();
   const drag = async (from, to) => {
@@ -595,6 +610,14 @@ async function scanOnCt(browser, server, watch) {
   );
   assert.ok(lines.some((line) => line.startsWith('Üst çene;Tüm kronlar;')), 'a line for the whole jaw');
   assert.match(csv, /tıbbi cihaz/);
+
+  step('the comparison panel folds to what is needed to read the colours');
+  await h.click('[data-testid=panel-fold]');
+  assert.equal((await page.$$('[data-testid^=compare-tooth-]')).length, 0);
+  assert.ok(await page.$('[data-testid=compare-all]'));
+  await h.shot('51b-compare-folded');
+  await h.click('[data-testid=panel-fold]');
+  await h.wait('[data-testid^=compare-tooth-]');
   // The CT and the drawn teeth are out of the way: what is under the pointer is the scan.
   const hit = await page.evaluate(() => {
     const scene = document.querySelector('[data-pane="3d"] [data-testid=pane3d] > div').voxaScene;
@@ -869,6 +892,14 @@ async function toothFinder(browser, server, watch, downloads) {
   assert.equal(await toothAt([-2.4, HEAD.lowerTooth[1], -4]), '41');
   assert.ok(await page.$('[data-testid=ai-label-11]'));
   assert.equal(await rows(), 1);
+  // Made one line high, the panel leaves the model free and the teeth stay drawn.
+  await h.click('[data-testid=panel-fold]');
+  assert.equal(await page.$('[data-testid=ai-view-teeth]'), null);
+  assert.match(await h.text('[data-testid=ai-count]'), /^28 diş bulundu/);
+  assert.equal(await toothAt([-2.4, HEAD.upperTooth[1], 4]), '11');
+  await h.shot('42b-ai-folded');
+  await h.click('[data-testid=panel-fold]');
+  await h.wait('[data-testid=ai-view-teeth]');
 
   step('tooth finder: hiding a tooth, a row, the numbers; over the scan; saving');
   await h.click('[data-testid=ai-tooth-11]');
@@ -1042,10 +1073,15 @@ async function main() {
     await h.click('[data-testid=tool-navigate]');
 
     step('window presets, slab and DICOM tags');
+    // Every tool is named on screen, and the menus say what they set.
+    assert.equal(await h.text('[data-testid=tool-distance]'), 'Mesafe');
+    assert.equal(await h.text('[data-testid=slab-menu]'), 'KalınlıkTek kesit');
     await h.click('[data-testid=window-menu]');
     await h.clickText('[role=menuitem]', 'Kemik');
+    assert.equal(await h.text('[data-testid=window-menu]'), 'Hazır ayarKemik');
     await h.click('[data-testid=slab-menu]');
     await h.clickText('[role=menuitem]', '10 mm');
+    assert.equal(await h.text('[data-testid=slab-menu]'), 'Kalınlık10 mm');
     await h.shot('05-bone-slab');
     await h.click('[data-testid=reset]');
     await h.click('[data-testid=tags-button]');
@@ -1341,6 +1377,7 @@ async function main() {
     assert.equal((await p.stored()).cases[0].state.annotations.filter((a) => !a.del).length, 0);
 
     assert.deepEqual(errors, []);
+    assert.deepEqual(unnamed, [], 'every control on screen says what it does');
     console.log(`\nall ${steps} steps passed — screenshots in ${SHOTS}`);
   } catch (err) {
     const open = await browser.pages();

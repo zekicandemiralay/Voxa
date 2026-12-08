@@ -34,7 +34,7 @@ Açarken ne yapılacağını seçersiniz:
 
 ## Kesitler (BT / MR)
 
-**Görünüm** seçenekleri: Dörtlü, Aksiyel, Koronal, Sagital, 3B, Diş (panoramik).
+**Görünüm** seçenekleri: Dörtlü, Aksiyel, Koronal, Sagital, 3B, Panoramik. Araç çubuğunda her aracın adı simgesinin altında yazar.
 
 | Ne yapmak istiyorsunuz | Fare | Dokunmatik |
 |---|---|---|
@@ -42,17 +42,17 @@ Açarken ne yapılacağını seçersiniz:
 | Bir noktayı üç düzlemde görmek | Tıklayın | Dokunun |
 | Yakınlaştırmak | Ctrl + tekerlek | İki parmak |
 | Kaydırmak | Orta tuşla sürükleyin | İki parmak |
-| Parlaklık / kontrast | Sağ tuşla sürükleyin | "Parlaklık / kontrast" aracı |
+| Parlaklık / kontrast | Sağ tuşla sürükleyin | "Kontrast" aracı |
 | Bir görünümü büyütmek | Çift tıklayın | Çift dokunun |
 
-- **Pencere:** Kemik, Yumuşak doku, Diş, Akciğer, Beyin, Karın hazır ayarları.
-- **Kesit kalınlığı:** ince kesit yerine kalın bir dilim (ortalama, MIP, MinIP).
+- **Hazır ayar:** Kemik, Yumuşak doku, Diş, Akciğer, Beyin, Karın parlaklık / kontrast ayarları. "Dosyadaki", çekimin kendi ayarıdır.
+- **Kalınlık:** tek kesit yerine kalın bir dilim (ortalama, MIP, MinIP).
 
-**Klavye:** N gez · W parlaklık · P kaydır · Z yakınlaştır · D mesafe · A açı · E alan · V nokta değeri · C artı işareti · R sıfırla · F tek görünüm / dörtlü · ok tuşları kesit.
+**Klavye:** N gez · W kontrast · P kaydır · Z büyüt · D mesafe · A açı · E alan · V değer · C kesit çizgileri · R sıfırla · F tek görünüm / dörtlü · ok tuşları kesit.
 
 ## Ölçüm
 
-**Mesafe**, **Açı**, **Alan** (ortalama değeriyle) ve **Nokta değeri** araçları araç çubuğundadır. Ölçümler dosyayla birlikte saklanır.
+**Mesafe**, **Açı**, **Alan** (ortalama değeriyle) ve **Değer** (bir noktanın yoğunluğu) araçları araç çubuğundadır. Ölçümler dosyayla birlikte saklanır.
 
 **Silmek için:** 3B görünümde ve STL modellerinde ölçümün yanındaki **✕** düğmesine basın. Kesit görüntülerinde sağdaki paneldeki **Ölçümler** listesini kullanın. Araç çubuğundaki **silgi** düğmesi dosyadaki bütün ölçümleri (onay isteyerek) siler. **Sıfırla** yalnızca görünümü ilk haline getirir, ölçümleri silmez.
 
@@ -66,7 +66,7 @@ Konik ışınlı BT'lerde (diş tomografisi) yoğunluk değerleri cihazdan cihaz
 
 ## Diş: panoramik
 
-**Diş (panoramik)** görünümü çene eğrisini kendisi bulur. Beğenmezseniz **Eğriyi çiz** deyip diş dizisi boyunca noktaları kendiniz koyun. Panoramik üzerinde dokunduğunuz yerin **enine kesiti** gösterilir.
+**Panoramik** görünümü çene eğrisini kendisi bulur. Beğenmezseniz **Eğriyi çiz** deyip diş dizisi boyunca noktaları kendiniz koyun. Panoramik üzerinde dokunduğunuz yerin **enine kesiti** gösterilir.
 
 ## Diş: üst ve alt çeneyi ayırmak (BT)
 
@@ -98,7 +98,8 @@ Ekran kartı gerekmez.
 **Kullanmak:** **Dişleri bul** düğmesine basın. Bu sırada taramaya bakmaya devam edebilirsiniz. Bittiğinde:
 
 - Diş şemasında bir numaraya dokunmak o dişi gizler ya da gösterir; **Üst çene** / **Alt çene** yazısı bütün sırayı.
-- **Dişler** yalnızca dişleri, **Taramayla** dişleri taramanın üstünde, **Tarama** yalnızca taramayı gösterir.
+- **Yalnız dişler**, **BT ile** (dişler BT'nin üstünde) ve **Yalnız BT** neyin görüneceğini seçer.
+- Panel modelin önünü kapatıyorsa sağ üstündeki okla tek satıra küçültün; dişler ve renkler ekranda kalır.
 - Kesit görüntülerinde her dişin sınırı kendi renginde çizilir.
 - **STL kaydet** o an açık olan dişleri dışa aktarır. Tek diş açıksa yalnızca o diş kaydedilir.
 - Sonuç bu cihazda dosyayla birlikte saklanır, hiçbir zaman yüklenmez; **Sonucu sil** siler.

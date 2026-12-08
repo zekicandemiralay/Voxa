@@ -1,6 +1,6 @@
 // The optional tooth finder in the 3D view of a CT: asking once whether it is wanted,
 // running it, and a dental chart to show or hide what it found.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download, GitCompareArrows, Sparkles, Trash2, X } from 'lucide-react';
 import useViewer from './viewerStore';
@@ -10,7 +10,7 @@ import { discardTeeth, findTeethInCt, saveTeethStl, showSavedTeeth, stopToothAi 
 import { toothColor } from './dental';
 import { compareWithTeeth, currentCompare, placedScans } from './compare';
 import { meshFiles } from './meshes';
-import ComparePanel from './ComparePanel';
+import ComparePanel, { FoldButton } from './ComparePanel';
 import { teethBridge } from '../lib/teethAi';
 import { ARCH_ORDER } from '../core/bolton';
 import { formatBytes } from '../lib/storage';
@@ -97,7 +97,7 @@ function CompareOffer() {
   );
 }
 
-function Panel({ state, info, download, error }) {
+function Panel({ state, info, download, error, folded, onFold }) {
   const { t } = useTranslation();
   const view = useViewer((s) => s.toothAiView);
   const numbers = useViewer((s) => s.toothAiNumbers);
@@ -124,14 +124,21 @@ function Panel({ state, info, download, error }) {
       </>
     );
   }
-  if (state?.status === 'done' && compare) return <ComparePanel compare={compare} />;
+  if (state?.status === 'done' && compare) return <ComparePanel compare={compare} folded={folded} onFold={onFold} />;
   if (state?.status === 'done') {
     const count = state.list.filter((item) => item.kind === 'tooth').length;
-    return (
-      <>
-        <p className="font-medium" data-testid="ai-count">
+    const heading = (
+      <div className="flex items-center gap-2">
+        <p className="mr-auto font-medium" data-testid="ai-count">
           {t('toothAi.found', { count })}
         </p>
+        <FoldButton folded={folded} onFold={onFold} />
+      </div>
+    );
+    if (folded) return heading;
+    return (
+      <>
+        {heading}
         <div className="flex gap-1" role="group" aria-label={t('toothAi.view.label')}>
           {VIEWS.map((id) => (
             <button key={id} type="button" className={`chip !px-2 ${view === id ? 'chip-on' : ''}`} aria-pressed={view === id} onClick={() => useViewer.getState().set({ toothAiView: id })} data-testid={`ai-view-${id}`}>
@@ -202,6 +209,7 @@ export default function ToothAiControls() {
   const download = useToothAi((s) => s.download);
   const error = useToothAi((s) => s.error);
   const hintSeen = useSettings((s) => s.toothHintSeen);
+  const [folded, setFolded] = useState(false);
   const available = !!teethBridge();
 
   useEffect(() => {
@@ -214,6 +222,7 @@ export default function ToothAiControls() {
   const seen = () => useSettings.getState().update({ toothHintSeen: true });
   const toggle = () => {
     seen();
+    setFolded(false);
     useViewer.getState().set({ leftPanel: open ? null : 'toothAi' });
   };
 
@@ -224,7 +233,7 @@ export default function ToothAiControls() {
       </button>
       {open && (
         <div className="w-[19rem] max-w-full space-y-1.5 overflow-y-auto rounded-lg bg-black/80 p-2 text-xs text-slate-200" data-testid="ai-panel" data-status={download ? 'downloading' : state?.status || (info.installed ? 'ready' : 'absent')}>
-          <Panel state={state} info={info} download={download} error={error} />
+          <Panel state={state} info={info} download={download} error={error} folded={folded} onFold={setFolded} />
         </div>
       )}
       {/* Asked once; the button above stays either way. */}

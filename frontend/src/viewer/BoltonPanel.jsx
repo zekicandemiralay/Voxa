@@ -90,13 +90,16 @@ function ToothEditor({ name, jaw, fdi }) {
       )}
       {width && <p className="text-[11px] text-slate-400">{t('bolton.dragHint')}</p>}
       {width && (
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+        // The two buttons stay together, whatever the panel's width.
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-slate-400">
           <span>{t('bolton.renumber')}</span>
-          {[-1, 1].map((delta) => (
-            <button key={delta} type="button" className="chip disabled:opacity-40" disabled={!shiftNumbers(jaw.teeth, fdi, delta)} onClick={() => renumber(delta)} data-testid={`renumber-${delta > 0 ? 'up' : 'down'}`}>
-              {delta > 0 ? '+1' : '−1'}
-            </button>
-          ))}
+          <span className="flex gap-1.5">
+            {[-1, 1].map((delta) => (
+              <button key={delta} type="button" className="chip disabled:opacity-40" disabled={!shiftNumbers(jaw.teeth, fdi, delta)} onClick={() => renumber(delta)} data-testid={`renumber-${delta > 0 ? 'up' : 'down'}`}>
+                {delta > 0 ? '+1' : '−1'}
+              </button>
+            ))}
+          </span>
         </div>
       )}
     </div>

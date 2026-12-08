@@ -180,7 +180,7 @@
       "coronal": "Coronal",
       "sagittal": "Sagittal",
       "3d": "3D",
-      "pano": "Dental (panoramic)"
+      "pano": "Panoramic"
     },
     "tool": {
       "navigate": "Navigate",
@@ -192,7 +192,19 @@
       "roi": "Area",
       "probe": "Point value"
     },
-    "window": "Window",
+    "toolShort": {
+      "navigate": "Navigate",
+      "window": "Contrast",
+      "pan": "Pan",
+      "zoom": "Zoom",
+      "distance": "Distance",
+      "angle": "Angle",
+      "roi": "Area",
+      "probe": "Value"
+    },
+    "window": "Brightness / contrast presets",
+    "presetCaption": "Preset",
+    "slabCaption": "Thickness",
     "custom": "Custom",
     "windowPreset": {
       "file": "From file",
@@ -206,8 +218,14 @@
     },
     "invert": "Invert",
     "slab": "Slab thickness",
-    "thin": "Thin",
-    "crosshair": "Crosshair",
+    "thin": "Single slice",
+    "crosshair": "Slice lines",
+    "short": {
+      "crosshair": "Lines",
+      "invert": "Invert",
+      "clear": "Clear",
+      "picture": "Picture"
+    },
     "reset": "Reset",
     "saveImage": "Save image",
     "saveFile": "Save file",
@@ -455,10 +473,12 @@
     "notFound": "not found",
     "view": {
       "label": "What to show",
-      "teeth": "Teeth",
-      "both": "On the scan",
-      "scan": "Scan"
+      "teeth": "Teeth only",
+      "both": "With CT",
+      "scan": "CT only"
     },
+    "fold": "Make the panel smaller",
+    "unfold": "Open the panel",
     "numbers": "Tooth numbers",
     "save": "Save as STL",
     "discard": "Discard",

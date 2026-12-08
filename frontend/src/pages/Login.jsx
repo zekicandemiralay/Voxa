@@ -67,8 +67,9 @@ export default function Login() {
             }}
           />
           <form onSubmit={submit} className="mt-4 flex flex-col gap-3">
-            <input className="field" placeholder={t('auth.username')} value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoCorrect="off" autoComplete="username" required />
-            <input className="field" type="password" placeholder={t('auth.password')} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required />
+            {/* Named also once typed in, when the placeholder is gone. */}
+            <input className="field" placeholder={t('auth.username')} aria-label={t('auth.username')} value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoCorrect="off" autoComplete="username" required />
+            <input className="field" type="password" placeholder={t('auth.password')} aria-label={t('auth.password')} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required />
             {error && <p className="text-sm text-red-400">{error}</p>}
             <button type="submit" className="btn-primary justify-center" disabled={busy}>
               {mode === 'login' ? t('auth.login') : t('auth.signup')}
