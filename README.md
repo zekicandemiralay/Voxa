@@ -18,14 +18,17 @@ A DICOM and STL viewer for **Windows, macOS, Android and the web**: CT/MR/CBCT s
 | 3D | bone, teeth and skin surfaces, translucent volume, MIP, cut-away |
 | Dental | panoramic along an automatic or hand-drawn jaw arch, with cross-sections |
 | Jaws in a CT | separate the upper and lower jaw: show either, colour the teeth, save one jaw as STL. Automatic, from density and position |
-| Teeth on jaw scans | one colour and FDI number per tooth; Bolton anterior and overall ratios from an upper and a lower STL. Found from shape; every tooth can be checked one by one and its ends dragged; widths and ratios save as a CSV table |
+| Teeth on jaw scans | one colour and FDI number per tooth; Bolton anterior and overall ratios from an upper and a lower STL. Found from shape; every tooth can be checked one by one, its ends dragged, the tooth hidden or a wrong mark removed; widths and ratios save as a CSV table |
 | Teeth in a dental CT | *optional download, Windows and macOS:* each tooth with its roots and FDI number, shown in 3D and outlined on the slices, saved as STL. See [The optional tooth finder](#the-optional-tooth-finder) |
-| Surface scans | view STL; place a scan on the CT by matching points, fine-tune, see its outline on the slices; export the placed STL |
+| Surface scans | view STL; add one to a case you already have; place a jaw scan on the CT automatically, or any scan by matching points; fine-tune, see its outline on the slices; export the placed STL |
+| Scan against CT teeth | *with the optional tooth finder:* the crowns of a placed scan coloured by their distance from the teeth drawn from the CT, with figures for each tooth |
 | 2D series | X-ray, ultrasound clips and other image series |
 | Measuring | distance, angle, area with mean value, point value; saved with the case |
 | Exporting | pictures of any view; the CT surface as STL |
 
 Jaw separation and tooth finding on jaw scans are geometric rules, not trained recognition. Crowded, missing or broken teeth, metal and coarse meshes can defeat them. The optional CT tooth finder is a trained model, and can be wrong too. Check what any of them shows.
+
+Automatic placing slides the scanned crowns onto the tooth edges that the CT itself shows. It needs the teeth to stand the same way in both, so a scan from another stage of treatment is normally refused, and nothing is saved until you have looked at the outline on the slices. On one CT with a jaw scan from the same stage, the CT's edge lay within 0.4 mm of 99 % of the points tested on the scanned crowns (typically 0.1 mm). That is how well the two agreed there, not a measured placing error, and not how often placing succeeds.
 
 ## The optional tooth finder
 
@@ -53,7 +56,7 @@ Credit: J. Wasserthal et al., *TotalSegmentator*, Radiology: Artificial Intellig
 - **Everything works with no account.** The installed apps contact no Quarc server until someone signs in. (The "check for updates" button asks GitHub, and the tooth finder is downloaded from GitHub if you ask for it.)
 - For every file you open you choose: **keep on this device**, **also upload to my server** (needs sign-in), or **just view** (gone when the app closes).
 - A file kept on the device is never sent anywhere, signed in or not.
-- Signing in uses the shared Quarc account (`quarc-auth`) and adds backup and sync between your devices. Measurements made on two devices are merged.
+- Signing in uses the shared Quarc account (`quarc-auth`) and adds backup and sync between your devices. Measurements made on two devices are merged. An STL added to a synced case reaches your other devices; added files cannot be removed one by one. Update the server before the apps: an older server can lose an added file when another device saves.
 
 ## Layout
 

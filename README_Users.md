@@ -128,16 +128,40 @@ Diş taraması açtığınızda Voxa dişleri **biçimlerinden** kendisi bulur.
 | Isırma yüzü yanlış taraftan alınmış | **Ters çevir** |
 | Baştan başlamak | **Yeniden otomatik** |
 
+**Bir dişi gizlemek ya da yanlış işareti kaldırmak:** diş numarasına dokunun; alttaki çubukta:
+
+- **Göz** düğmesi o dişi taramadan gizler; yeniden basınca geri gelir. **Gizlenenleri göster** ya da **Sıfırla** hepsini birden getirir. Gizlemek yalnızca görünümü değiştirir: genişlikler ve oranlar aynı kalır ve gizleme saklanmaz.
+- **Çöp kutusu** düğmesi, diş olmayan bir yere konmuş işareti kaldırır. Ardından çıkan **… ve arkasındakileri bir öne al** düğmesi numaraları düzeltir. **Geri al** ile dönebilirsiniz.
+
 **Tabloyu kaydet (CSV)** diş genişliklerini ve oranları Excel'de açılan bir dosyaya yazar. Her dişte kullanılan genişlik, programın kendi ölçümü ve elle değiştirilip değiştirilmediği yan yana durur; böylece kumpas ölçümlerinizle karşılaştırabilirsiniz.
 
 Sarı yazılan genişlikler o diş için alışılmadıktır. Düzeltmeleriniz dosyayla birlikte saklanır. 1.2.0 sürümünde otomatik ölçüm kuralları değişti: elle düzeltmediğiniz dişlerin genişliği önceki sürümden biraz farklı çıkabilir. Çapraşık, dönük, kırık ya da eksik dişlerde ve kaba (düşük çözünürlüklü) taramalarda otomatik bulma yanılabilir. Voxa sonucu "normal" ya da "anormal" diye yorumlamaz.
 
 ## STL taramayı BT'ye yerleştirmek
 
+BT dosyasını daha önce açtıysanız ve tarama sonradan geldiyse, sağdaki panelde **3B modeller (STL)** bölümündeki **STL ekle** düğmesiyle aynı dosyaya ekleyin. Eklenen tarama tek başına silinemez. Sunucuya yüklenmiş bir dosyada, diğer cihazlarınıza da gider.
+
+**Otomatik:**
+
+1. Sağdaki panelde taramanın altındaki **BT'ye yerleştir** düğmesine, sonra **Otomatik yerleştir**'e basın.
+2. Kesitlerde turuncu çizginin diş kenarlarına oturup oturmadığını **gözle kontrol edin**, sonra **Kaydet**. Kaydet'e basmadan hiçbir şey saklanmaz.
+
+Otomatik yerleştirme, kronları görünen bir **çene taraması** ister ve tarama ile BT'de dişlerin **aynı konumda** olmasını gerektirir. Tedavinin başka bir döneminden bir tarama genellikle reddedilir. "Uyum zayıf" yazarsa özellikle dikkatle bakın ya da noktalarla yerleştirin.
+
+**Noktalarla:**
+
 1. Sağdaki panelde taramanın altındaki **BT'ye yerleştir** düğmesine basın.
 2. Aynı yeri (örneğin bir diş tepesini) hem taramada hem BT'de işaretleyin. **En az 3 nokta**, birbirinden uzak seçin.
 3. **Hizala**, ardından isterseniz **İnce ayar**.
 4. Ekrandaki sapma değerine bakın, kesitlerde tarama çizgisinin dişlere oturup oturmadığını **gözle kontrol edin**, sonra **Kaydet**.
+
+## Taramayı BT'den bulunan dişlerle karşılaştırmak
+
+İsteğe bağlı diş bulucu ile (Windows ve Mac uygulamaları). Önce **Dişleri bul** ile dişleri bulun ve taramayı BT'ye yerleştirin; sonra **Dişler** panelinde **STL ile karşılaştır** düğmesine basın.
+
+- Taramanın kronları, çizilen dişe uzaklığına göre renklenir: **yeşil** çok yakın, **sarı–kırmızı** tarama dişin dışında, **mavi** içinde, **gri** karşılaştırılmadı (ör. diş eti).
+- Tabloda her diş için fark (mm) ve yüzeyin ne kadarının 0,25 mm içinde kaldığı yazar.
+- Farklar yerleştirme hatasını da içerir; hangisinin doğru olduğunu tek başına söylemez. Büyük bir fark görürseniz yerleştirmeyi kesitlerden kontrol edin.
 
 ## Dışa aktarma
 

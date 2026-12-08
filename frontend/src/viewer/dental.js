@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import useViewer from './viewerStore';
 import { runTeeth } from '../lib/tasks';
 import { JAWS, jawFiles, toothWidth } from '../core/teeth';
-import { ARCH_ORDER, automaticEnds, sameEnds, stepTooth } from '../core/bolton';
+import { ARCH_ORDER, automaticEnds, sameEnds, shiftNumbers, stepTooth } from '../core/bolton';
 import { add, cross, dot, normalize, scale, sub } from '../core/vec';
 
 export const GUM_COLOR = '#c99b94';
@@ -177,6 +177,33 @@ export function placeTooth(jawName, jaw, fdi, points) {
   const after = untouched ? null : teeth;
   state.setTeeth(jaw.path, { jaw: jawName, points: after });
   state.set({ toothUndo: { path: jaw.path, fdi, before, after } });
+}
+
+export const hiddenKey = (path, fdi) => `${path}|${fdi}`;
+
+/** Takes a tooth out of the picture, or brings it back. Its measurement stays. */
+export function toggleHidden(path, fdi) {
+  const next = { ...useViewer.getState().toothHidden };
+  const key = hiddenKey(path, fdi);
+  if (next[key]) delete next[key];
+  else next[key] = true;
+  useViewer.getState().set({ toothHidden: next });
+}
+
+/**
+ * After something that is not a tooth was removed: the teeth behind move up into its
+ * number. Null when there is nothing to move.
+ */
+export const closedGap = (teeth, fdi) => (!teeth[fdi] && teeth[fdi + 1] ? shiftNumbers(teeth, fdi + 1, -1) : null);
+
+export function closeGap(jawName, jaw, fdi) {
+  const after = closedGap(jaw.teeth, fdi);
+  if (!after) return;
+  const state = useViewer.getState();
+  const before = state.teeth[jaw.path]?.points ?? null;
+  state.setTeeth(jaw.path, { jaw: jawName, points: after });
+  // Hidden teeth are known by their numbers, which have just changed.
+  state.set({ toothHidden: {}, toothUndo: { path: jaw.path, fdi, before, after } });
 }
 
 /** Takes back the last change to one tooth, if nothing else has changed that jaw since. */

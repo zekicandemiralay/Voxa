@@ -185,9 +185,9 @@ function ViewerBody({ record }) {
   const [exporting, setExporting] = useState(false);
 
   const series = useMemo(() => seriesOf(record), [record.id, record.onDevice]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The files of a case never change, so these stay the same objects for as long as it is open.
-  const models = useMemo(() => meshFiles(record), [record.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const documents = useMemo(() => record.manifest.filter((f) => ['pdf', 'image', 'info'].includes(f.kind)), [record.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Files of a case are only ever added, so these stay the same objects until one is.
+  const models = useMemo(() => meshFiles(record), [record.id, record.manifest.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const documents = useMemo(() => record.manifest.filter((f) => ['pdf', 'image', 'info'].includes(f.kind)), [record.id, record.manifest.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const modelPaths = useMemo(() => models.map((m) => m.path), [models]);
 
   // Scans are needed for the model view, and in the volume views once they are placed on it.

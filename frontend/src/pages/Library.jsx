@@ -79,6 +79,15 @@ function CaseCard({ item, number }) {
     else await deleteLocal(item.id);
   };
 
+  const freeSpace = async () => {
+    try {
+      await removeDownload(item.id);
+    } catch (err) {
+      if (err.code !== 'not-sent') throw err;
+      toast(t('library.notSent'), { error: true });
+    }
+  };
+
   const stopSync = async () => {
     if (!(await askConfirm(t('library.confirmStopSync'), { confirmLabel: t('library.stopSync') }))) return;
     try {
@@ -159,7 +168,7 @@ function CaseCard({ item, number }) {
                 </MenuItem>
               )}
               {!transfer && cloud && item.onDevice && item.uploaded && (
-                <MenuItem icon={HardDrive} onClick={act(() => removeDownload(item.id))}>
+                <MenuItem icon={HardDrive} onClick={act(freeSpace)}>
                   {t('library.freeSpace')}
                 </MenuItem>
               )}

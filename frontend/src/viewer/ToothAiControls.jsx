@@ -2,12 +2,15 @@
 // running it, and a dental chart to show or hide what it found.
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, Sparkles, Trash2, X } from 'lucide-react';
+import { Download, GitCompareArrows, Sparkles, Trash2, X } from 'lucide-react';
 import useViewer from './viewerStore';
 import useToothAi from '../store/toothAiStore';
 import useSettings from '../store/settingsStore';
 import { discardTeeth, findTeethInCt, saveTeethStl, showSavedTeeth, stopToothAi } from './toothAi';
 import { toothColor } from './dental';
+import { compareWithTeeth, currentCompare, placedScans } from './compare';
+import { meshFiles } from './meshes';
+import ComparePanel from './ComparePanel';
 import { teethBridge } from '../lib/teethAi';
 import { ARCH_ORDER } from '../core/bolton';
 import { formatBytes } from '../lib/storage';
@@ -79,10 +82,26 @@ function Chart({ list }) {
   );
 }
 
+/** Holding a placed surface scan against the teeth, with a word on what is missing. */
+function CompareOffer() {
+  const { t } = useTranslation();
+  const placed = useViewer((s) => placedScans(s).paths.length);
+  const models = useViewer((s) => meshFiles(s.record).length);
+  return (
+    <div className="space-y-1 border-t border-white/10 pt-1.5">
+      <button type="button" className="chip" onClick={compareWithTeeth} disabled={!placed} data-testid="compare-run">
+        <GitCompareArrows size={13} /> {t('compare.run')}
+      </button>
+      {!placed && <p className="text-[10px] leading-snug text-slate-400">{t(models ? 'compare.placeFirst' : 'compare.addFirst')}</p>}
+    </div>
+  );
+}
+
 function Panel({ state, info, download, error }) {
   const { t } = useTranslation();
   const view = useViewer((s) => s.toothAiView);
   const numbers = useViewer((s) => s.toothAiNumbers);
+  const compare = useViewer(currentCompare);
 
   if (download) {
     return (
@@ -105,6 +124,7 @@ function Panel({ state, info, download, error }) {
       </>
     );
   }
+  if (state?.status === 'done' && compare) return <ComparePanel compare={compare} />;
   if (state?.status === 'done') {
     const count = state.list.filter((item) => item.kind === 'tooth').length;
     return (
@@ -142,6 +162,7 @@ function Panel({ state, info, download, error }) {
             <Trash2 size={13} /> {t('toothAi.discard')}
           </button>
         </div>
+        <CompareOffer />
         <p className="text-[10px] leading-snug text-amber-200/90">{t('toothAi.check')}</p>
       </>
     );

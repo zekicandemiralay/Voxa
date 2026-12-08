@@ -3,7 +3,7 @@
 const express = require('express');
 const { getDb } = require('../db');
 const { SHA_RE, hasFile, removeUnreferenced } = require('../services/fileStore');
-const { mergeState } = require('../services/merge');
+const { mergeState, mergeFiles, withFiles } = require('../services/merge');
 
 const router = express.Router();
 
@@ -77,6 +77,8 @@ router.put('/:id', (req, res) => {
     // by saving a measurement; uploading it again on purpose does (revive).
     if (old?.deleted && body.revive !== true) return null;
     const before = old && !old.deleted ? old : null;
+    // A device may not have heard of a file another one added: keep every file.
+    const files = before ? mergeFiles(manifest, JSON.parse(before.manifest)) : manifest;
     const keepTitle = before && before.title_at > titleAt;
     const next = {
       user_id: userId,
@@ -85,8 +87,8 @@ router.put('/:id', (req, res) => {
       title_at: keepTitle ? before.title_at : titleAt,
       created_at: before ? before.created_at : Number(body.createdAt) || Date.now(),
       updated_at: Math.max(Date.now(), (old?.updated_at || 0) + 1),
-      summary: JSON.stringify(summary),
-      manifest: JSON.stringify(manifest),
+      summary: JSON.stringify(files.length > manifest.length ? withFiles(summary, files) : summary),
+      manifest: JSON.stringify(files),
       state: JSON.stringify(mergeState(before ? JSON.parse(before.state) : null, state)),
       thumb: thumb || before?.thumb || null,
     };
@@ -94,7 +96,7 @@ router.put('/:id', (req, res) => {
       `INSERT OR REPLACE INTO cases (user_id, id, title, title_at, created_at, updated_at, summary, manifest, state, thumb, deleted)
        VALUES (@user_id, @id, @title, @title_at, @created_at, @updated_at, @summary, @manifest, @state, @thumb, 0)`
     ).run(next);
-    return { next, dropped: before ? JSON.parse(before.manifest).map((f) => f.sha256) : [] };
+    return { next, files, dropped: before ? JSON.parse(before.manifest).map((f) => f.sha256) : [] };
   })();
 
   if (!saved) return res.status(410).json({ error: 'deleted' });
@@ -104,7 +106,8 @@ router.put('/:id', (req, res) => {
     title: saved.next.title,
     titleAt: saved.next.title_at,
     updatedAt: saved.next.updated_at,
-    complete: isComplete(db, userId, manifest),
+    complete: isComplete(db, userId, saved.files),
+    manifest: saved.files,
   });
 });
 

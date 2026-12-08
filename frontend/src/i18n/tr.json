@@ -79,7 +79,8 @@
     "cases": "Dosyalar",
     "search": "Ara…",
     "noMatch": "Eşleşen dosya yok.",
-    "drop": "Bırakın, açalım"
+    "drop": "Bırakın, açalım",
+    "notSent": "Bu dosyaya eklenenler henüz sunucuya ulaşmadı. Eşitlendikten sonra tekrar deneyin."
   },
   "sync": {
     "uploading": "Yükleniyor",
@@ -282,7 +283,11 @@
     },
     "caseHidden": "Hasta bilgileri gizli",
     "kept": "Bu cihaza kaydedildi.",
-    "nothing": "Bu dosyada gösterilecek bir şey yok."
+    "nothing": "Bu dosyada gösterilecek bir şey yok.",
+    "addModel": "STL ekle",
+    "modelsAdded_one": "{{count}} model eklendi.",
+    "modelsAdded_other": "{{count}} model eklendi.",
+    "noStl": "Seçilen dosyalarda STL bulunamadı."
   },
   "align": {
     "title": "Taramayı BT’ye yerleştir",
@@ -293,7 +298,7 @@
     "pickEither": "{{number}}. nokta: aynı yeri (örneğin bir diş tepesi) hem taramada hem BT’de işaretleyin.",
     "nowCt": "{{number}}. nokta: şimdi aynı yeri BT üzerinde işaretleyin.",
     "nowScan": "{{number}}. nokta: şimdi aynı yeri tarama üzerinde işaretleyin.",
-    "needThree": "En az 3 nokta çifti gerekir; birbirinden uzak noktalar seçin.",
+    "needThree": "En az 3 nokta çifti işaretleyin (birbirinden uzak) ya da “Otomatik yerleştir”e basın.",
     "removePair": "Bu nokta çiftini sil",
     "align": "Hizala",
     "fineTune": "İnce ayar",
@@ -309,8 +314,18 @@
       "need-three-pairs": "En az 3 nokta çifti gerekir.",
       "points-too-close": "Noktalar birbirine çok yakın.",
       "not-enough-surface": "İnce ayar için yeterli ortak yüzey bulunamadı. Eşiği değiştirin veya noktaları düzeltin.",
-      "failed": "Hizalama yapılamadı."
-    }
+      "failed": "Hizalama yapılamadı.",
+      "no-fit": "Güvenilir bir yer bulunamadı. Dişlerin konumu tarama ile BT’de farklı olabilir (örneğin tedavi öncesi ve sonrası) ya da tarama bu hastaya ait değildir. İkisi aynı döneme aitse noktalarla yerleştirin.",
+      "not-teeth": "Bu STL’de diş kronları bulunamadı. Otomatik yerleştirme bir çene taraması ister; noktalarla yerleştirebilirsiniz.",
+      "no-teeth": "Bu BT’de dişlerin olduğu bölge bulunamadı. Noktalarla yerleştirebilirsiniz.",
+      "memory": "Bu cihazın belleği yetmedi. Noktalarla yerleştirebilirsiniz."
+    },
+    "auto": "Otomatik yerleştir",
+    "autoWorking": "Otomatik yerleştiriliyor… Birkaç saniye sürebilir.",
+    "autoStep": "Turuncu çizgi taramadır. Kesitlerde diş kenarlarına oturup oturmadığına bakın, sonra kaydedin.",
+    "autoResult": "Taramanın diş yüzeylerinin %{{share}} kadarında BT’nin kenarı 0.4 mm içinde (tipik fark {{typical}} mm).",
+    "autoCheck": "Kaydetmeden önce kesitlerden kontrol edin.",
+    "autoWeak": "Uyum zayıf: dikkatle kontrol edin ya da noktalarla yerleştirin."
   },
   "export": {
     "surface": "BT yüzeyini STL olarak kaydet",
@@ -376,7 +391,13 @@
     "close": "Kapat",
     "own": "Programın ölçümü: {{mm}} mm",
     "restore": "Ona dön",
-    "saveTable": "Tabloyu kaydet (CSV)"
+    "saveTable": "Tabloyu kaydet (CSV)",
+    "hide": "Dişi gizle",
+    "unhide": "Dişi göster",
+    "hidden": "gizli",
+    "showHidden": "Gizlenenleri göster ({{count}})",
+    "removeMark": "İşareti kaldır (diş değilse)",
+    "closeGap": "{{from}} ve arkasındakileri bir öne al"
   },
   "boltonTable": {
     "tooth": "Diş (FDI)",
@@ -515,6 +536,28 @@
       "busy": "Başka bir işlem sürüyor. Bitince tekrar deneyin.",
       "not-installed": "Model kurulu değil.",
       "failed": "Bir şeyler ters gitti. Tekrar deneyin."
+    }
+  },
+  "compare": {
+    "title": "STL ile karşılaştırma",
+    "run": "STL ile karşılaştır",
+    "placeFirst": "Önce STL’yi BT’ye yerleştirin: yan panelde “BT’ye yerleştir”.",
+    "addFirst": "Karşılaştırmak için yan panelden bu dosyaya bir STL ekleyin.",
+    "working": "Karşılaştırılıyor…",
+    "close": "Karşılaştırmayı kapat",
+    "all": "Kron yüzeyinin %{{within}} kadarı {{band}} mm içinde · tipik fark {{typical}} mm",
+    "legend": "+ (sarı–kırmızı): tarama, çizilen dişin dışında. − (mavi): içinde. Gri: karşılaştırılmadı (ör. diş eti).",
+    "large": "Fark büyük. Yerleştirmeyi kesitlerden kontrol edin; tarama ile BT farklı zamanlarda alınmış da olabilir.",
+    "tooth": "Diş",
+    "middle": "Fark (mm)",
+    "typical": "Tipik (mm)",
+    "within": "≤ {{band}} mm",
+    "percent": "%{{value}}",
+    "note": "Farklar yerleştirme hatasını da içerir. Yalnızca kronlar karşılaştırılır. Onaylı bir tıbbi cihaz değildir: kesitlerden kontrol edin.",
+    "error": {
+      "nothing": "Karşılaştırılacak ortak diş yüzeyi bulunamadı. Taramanın yerleştirmesini kontrol edin.",
+      "memory": "Bu cihazın belleği yetmedi.",
+      "failed": "Karşılaştırılamadı."
     }
   }
 }

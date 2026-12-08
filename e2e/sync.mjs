@@ -4,7 +4,7 @@
 //   node sync.mjs
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -170,6 +170,38 @@ try {
   await second.home();
   await second.open('Ortak vaka');
   await until(async () => (await second.measurements()) === 2, 'both on the second device');
+
+  step('a scan added on one device reaches the other, and saving there does not lose it');
+  const scan = join(DATA, 'sonradan.stl');
+  const facet = ['facet normal 0 0 1', 'outer loop', 'vertex 0 0 0', 'vertex 9 0 0', 'vertex 0 9 0', 'endloop', 'endfacet'].join('\n');
+  writeFileSync(scan, `solid t\n${facet}\n${facet}\nendsolid t\n`);
+  const manifest = () => JSON.parse(serverCases()[0].manifest);
+  const filesBefore = manifest().length;
+  const storedBefore = storedFiles();
+  const modelRows = async (on) => (await on.page.$$('[data-testid=model-row]')).length;
+  await first.home();
+  await first.open('Ortak vaka');
+  await first.wait('[data-testid=add-model]');
+  const modelsBefore = await modelRows(first);
+  const [chooser] = await Promise.all([first.page.waitForFileChooser(), first.click('[data-testid=add-model]')]);
+  await chooser.accept([scan]);
+  await until(() => manifest().length === filesBefore + 1 && storedFiles() === storedBefore + 1, 'the added scan on the server');
+  assert.match(manifest().find((f) => f.path.startsWith('added/')).path, /sonradan\.stl$/);
+  await second.home();
+  await second.open('Ortak vaka');
+  await until(async () => (await modelRows(second)) === modelsBefore + 1, 'the scan listed on the second device');
+  await second.measure(0.5);
+  await until(() => JSON.parse(serverCases()[0].state).annotations.length === 3, 'a measurement after the scan');
+  assert.equal(manifest().length, filesBefore + 1, 'the file was lost by saving from the other device');
+
+  // Freed and downloaded again, the case still has it.
+  await second.home();
+  await second.menu('Ortak vaka', 'Cihazdan kaldır (sunucuda kalır)');
+  await until(async () => (await second.card('Ortak vaka')).includes('Sunucuda — indirmek için dokunun'), 'freed');
+  await second.open('Ortak vaka');
+  await until(async () => (await second.card('Ortak vaka')).includes('Bu cihazda ve sunucuda'), 'downloaded again');
+  await second.open('Ortak vaka');
+  await until(async () => (await modelRows(second)) === modelsBefore + 1, 'the scan after downloading again');
 
   step('another account sees nothing');
   const stranger = await device('stranger');

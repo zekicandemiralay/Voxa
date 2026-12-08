@@ -39,4 +39,21 @@ export function mergeState(a, b) {
   return out;
 }
 
+// Files are only ever added to a case, never taken out or replaced, so two lists of them
+// simply combine: a device that has not heard of a file cannot make the others lose it.
+export function mergeFiles(a, b) {
+  const out = [...(a || [])];
+  const have = new Set(out.map((f) => f.path));
+  for (const file of b || []) if (!have.has(file.path)) out.push(file);
+  return out;
+}
+
+/** The summary of a case, counted again after it has gained files. */
+export const withFiles = (summary, files) => ({
+  ...summary,
+  meshes: files.filter((f) => f.kind === 'stl').map(({ path, triangles }) => ({ path, ...(triangles ? { triangles } : {}) })),
+  files: files.length,
+  bytes: files.reduce((sum, f) => sum + f.size, 0),
+});
+
 export const liveAnnotations = (state) => (state?.annotations || []).filter((a) => !a.del);

@@ -1053,6 +1053,7 @@ function occlusalNormal(mesh, grown, up) {
  * @param positions unindexed triangles of one jaw's scan
  * @returns {{
  *   jaw, up, region: Uint8Array,            // per corner: 0 = gum, n = regions[n-1]
+ *   front,                                  // towards the front of the arch, if one was seen
  *   regions: { center, fdi }[],
  *   teeth: { [fdi]: [mesialPoint, distalPoint] }
  * }}
@@ -1091,11 +1092,13 @@ function analyse(mesh, { jaw = 'upper', flip = false }) {
 
   const teeth = {};
   let numbers = new Array(pieces.length).fill(0);
+  let forward = null;
   if (dental) {
     const axis = archAxis(pieces.map((p) => [p.center[0], p.center[1]]));
     // Patient coordinates are left (x), posterior (y), superior (z): left = posterior x superior.
     const front = e1.map((c, k) => c * axis.front[0] + e2[k] * axis.front[1]);
     const side = e1.map((c, k) => c * axis.side[0] + e2[k] * axis.side[1]);
+    forward = front;
     const superior = jaw === 'upper' ? up.map((c) => -c) : up;
     const left = cross(
       front.map((c) => -c),
@@ -1157,7 +1160,7 @@ function analyse(mesh, { jaw = 'upper', flip = false }) {
     center: [0, 1, 2].map((k) => e1[k] * tooth.center[0] + e2[k] * tooth.center[1] + up[k] * tooth.center[2]),
     fdi: numbers[i],
   }));
-  return { jaw, up, region, regions, teeth };
+  return { jaw, up, front: forward, region, regions, teeth };
 }
 
 /**

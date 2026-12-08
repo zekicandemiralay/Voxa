@@ -340,6 +340,7 @@ export function createScene(container, { touch = false } = {}) {
   /** list: [{ path, positions, color, colors?, opacity, visible, matrix?, onTop? }]; colors = RGB bytes per corner */
   function setMeshes(list) {
     const wanted = new Set(list.map((m) => m.path));
+    const before = new Set(meshes.keys()); // a new shape for one of these keeps the view as it is
     for (const [path, entry] of meshes) {
       if (!wanted.has(path) || list.find((m) => m.path === path).positions !== entry.positions) {
         scene.remove(entry.object);
@@ -362,7 +363,7 @@ export function createScene(container, { touch = false } = {}) {
         scene.add(object);
         entry = { object, positions: item.positions };
         meshes.set(item.path, entry);
-        added = true;
+        added ||= !before.has(item.path);
       }
       const { object } = entry;
       const clear = (item.opacity ?? 1) < 0.999;
@@ -627,6 +628,8 @@ export function createScene(container, { touch = false } = {}) {
     setRendering,
     setParts,
     setMeshes,
+    /** How many triangles of surfaces are drawn (the end-to-end test asks). */
+    triangles: () => [...meshes.values()].reduce((n, { object }) => n + (object.visible ? object.geometry.attributes.position.count / 3 : 0), 0),
     setMarkers,
     setView,
     lookFrom,

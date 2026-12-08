@@ -79,7 +79,8 @@
     "cases": "Cases",
     "search": "Search…",
     "noMatch": "No matching case.",
-    "drop": "Drop to open"
+    "drop": "Drop to open",
+    "notSent": "Files added to this case have not reached the server yet. Try again after it has synced."
   },
   "sync": {
     "uploading": "Uploading",
@@ -282,7 +283,11 @@
     },
     "caseHidden": "Patient details hidden",
     "kept": "Saved on this device.",
-    "nothing": "There is nothing to show in this case."
+    "nothing": "There is nothing to show in this case.",
+    "addModel": "Add STL",
+    "modelsAdded_one": "{{count}} model added.",
+    "modelsAdded_other": "{{count}} models added.",
+    "noStl": "No STL was found in the chosen files."
   },
   "align": {
     "title": "Place scan on CT",
@@ -293,7 +298,7 @@
     "pickEither": "Point {{number}}: mark the same spot (a cusp tip, for example) on both the scan and the CT.",
     "nowCt": "Point {{number}}: now mark the same spot on the CT.",
     "nowScan": "Point {{number}}: now mark the same spot on the scan.",
-    "needThree": "At least 3 point pairs are needed; choose points far apart.",
+    "needThree": "Mark at least 3 point pairs, far apart, or press “Auto place”.",
     "removePair": "Remove this pair",
     "align": "Align",
     "fineTune": "Fine-tune",
@@ -309,8 +314,18 @@
       "need-three-pairs": "At least 3 point pairs are needed.",
       "points-too-close": "The points are too close together.",
       "not-enough-surface": "Not enough shared surface to fine-tune. Change the threshold or correct the points.",
-      "failed": "Alignment did not work."
-    }
+      "failed": "Alignment did not work.",
+      "no-fit": "No trustworthy position was found. The teeth may stand differently in the scan and in the CT (before and after treatment, for example), or the scan is not of this patient. If both are from the same time, place it with points.",
+      "not-teeth": "No tooth crowns were found on this STL. Auto placing needs a scan of a jaw; you can place it with points.",
+      "no-teeth": "The part of this CT with the teeth was not found. You can place the scan with points.",
+      "memory": "This device ran out of memory. You can place the scan with points."
+    },
+    "auto": "Auto place",
+    "autoWorking": "Placing automatically… This can take a few seconds.",
+    "autoStep": "The orange line is the scan. Check on the slices that it follows the edges of the teeth, then save.",
+    "autoResult": "For {{share}}% of the scan’s tooth surfaces the CT has its edge within 0.4 mm (typical difference {{typical}} mm).",
+    "autoCheck": "Check it on the slices before saving.",
+    "autoWeak": "The agreement is weak: check carefully, or place it with points."
   },
   "export": {
     "surface": "Save CT surface as STL",
@@ -376,7 +391,13 @@
     "close": "Close",
     "own": "Program measured {{mm}} mm",
     "restore": "Use that",
-    "saveTable": "Save table (CSV)"
+    "saveTable": "Save table (CSV)",
+    "hide": "Hide tooth",
+    "unhide": "Show tooth",
+    "hidden": "hidden",
+    "showHidden": "Show hidden ({{count}})",
+    "removeMark": "Remove the mark (not a tooth)",
+    "closeGap": "Move {{from}} and those behind forward"
   },
   "boltonTable": {
     "tooth": "Tooth (FDI)",
@@ -515,6 +536,28 @@
       "busy": "Something else is still running. Try again when it is done.",
       "not-installed": "The model is not installed.",
       "failed": "Something went wrong. Try again."
+    }
+  },
+  "compare": {
+    "title": "Comparison with the STL",
+    "run": "Compare with STL",
+    "placeFirst": "First place the STL on the CT: “Place on CT” in the side panel.",
+    "addFirst": "To compare, add an STL to this case in the side panel.",
+    "working": "Comparing…",
+    "close": "Close the comparison",
+    "all": "{{within}}% of the crown surface within {{band}} mm · typical difference {{typical}} mm",
+    "legend": "+ (yellow to red): the scan lies outside the drawn tooth. − (blue): inside it. Grey: not compared (gum, for example).",
+    "large": "The difference is large. Check the placing on the slices; the scan and the CT may also be from different times.",
+    "tooth": "Tooth",
+    "middle": "Diff. (mm)",
+    "typical": "Typical (mm)",
+    "within": "≤ {{band}} mm",
+    "percent": "{{value}}%",
+    "note": "The differences include any error in the placing. Only the crowns are compared. Not a certified medical device: check on the slices.",
+    "error": {
+      "nothing": "No shared tooth surface was found to compare. Check how the scan is placed.",
+      "memory": "This device ran out of memory.",
+      "failed": "The comparison did not work."
     }
   }
 }

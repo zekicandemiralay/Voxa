@@ -1,17 +1,19 @@
-// Placing a surface scan (STL) onto the CT: mark the same spots on both, then
-// optionally let the computer fine-tune against the CT's own surface.
-import { useEffect, useMemo, useState } from 'react';
+// Placing a surface scan (STL) onto the CT: by itself (viewer/autofit.js), or by
+// marking the same spots on both and then optionally fine-tuning against the CT's
+// own surface. Nothing is saved until the person says so.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Check, Trash2, Wand2, X } from 'lucide-react';
+import { Check, Sparkles, Trash2, Wand2, X } from 'lucide-react';
 import useViewer from './viewerStore';
 import Pane3D from './Pane3D';
 import MprPane from './MprPane';
 import { useMeshes } from './meshes';
+import { autoPlace } from './autofit';
 import { rendering, presetsFor3d, thresholds } from './presets3d';
 import { fitRigid, refine, rmsError, surfacePoints, verticesNear } from '../core/registration';
 import { applyMatrix } from '../core/vec';
-import { toast } from '../components/ui';
+import { Spinner, toast } from '../components/ui';
 import { baseName } from '../core/classify';
 
 const COLORS = ['#f87171', '#4ade80', '#38bdf8', '#facc15', '#c084fc', '#fb923c', '#f472b6', '#2dd4bf'];
@@ -24,11 +26,17 @@ export default function AlignDialog({ path, onClose }) {
   const saved = useViewer((s) => s.transforms[path]);
   const [pairs, setPairs] = useState([]); // { scan, ct }
   const [half, setHalf] = useState(null); // { side, point }
-  const [result, setResult] = useState(null); // { matrix, error, refined }
-  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null); // { matrix, error, refined } or { matrix, auto }
+  const [busy, setBusy] = useState(false); // false | 'auto' | 'tune'
+  const [failed, setFailed] = useState(null); // why auto placing did not work
+  const running = useRef(null);
   const [ctView, setCtView] = useState('3d');
   const [render, setRender] = useState(() => ({ preset: presetsFor3d(volume.meta).includes('teeth') ? 'teeth' : 'skin', shift: 0, clip: [[0, 1], [0, 1], [0, 1]] }));
   useMeshes([path]);
+  useEffect(() => () => running.current?.abort(), []);
+
+  const positions = meshes[path]?.positions;
+  const preview = useMemo(() => (result && positions ? { path, positions, matrix: result.matrix, color: '#fb923c' } : null), [path, positions, result]);
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose();
@@ -37,7 +45,9 @@ export default function AlignDialog({ path, onClose }) {
   }, [onClose]);
 
   const add = (side, point) => {
-    setResult(null);
+    // An automatic placing does not depend on the points, so looking around keeps it.
+    setResult((current) => (current?.auto ? current : null));
+    setFailed(null);
     if (!half || half.side === side) {
       setHalf({ side, point });
       return;
@@ -62,16 +72,41 @@ export default function AlignDialog({ path, onClose }) {
       const to = pairs.map((p) => p.ct);
       const matrix = fitRigid(from, to);
       setResult({ matrix, error: rmsError(matrix, from, to), refined: false });
+      setFailed(null);
     } catch (err) {
       toast(t(`align.error.${err.message}`, { defaultValue: t('align.error.failed') }), { error: true });
     }
   };
 
+  const placeByItself = async () => {
+    const controller = new AbortController();
+    running.current = controller;
+    setBusy('auto');
+    setFailed(null);
+    setResult(null);
+    try {
+      const fit = await autoPlace(path, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setResult({ matrix: fit.matrix, auto: fit });
+      setHalf(null);
+      // Onto the slices, through the middle of the placed teeth, to be checked.
+      const cross = volume.worldToVoxel(fit.center).map((v, a) => Math.min(volume.dims[a] - 1, Math.max(0, Math.round(v))));
+      useViewer.getState().set({ cross });
+      setCtView('axial');
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      // Not finding a place is an answer, not a fault.
+      if (!['no-fit', 'not-teeth', 'no-teeth'].includes(err.code)) console.error(err);
+      setFailed(err.code || 'failed');
+    }
+    setBusy(false);
+  };
+
   const fineTune = () => {
     const start = result?.matrix || saved?.matrix;
-    const positions = meshes[path]?.positions;
     if (!start || !positions) return;
-    setBusy(true);
+    setBusy('tune');
+    setFailed(null);
     // Let the spinner appear before the heavy loop.
     setTimeout(() => {
       try {
@@ -102,7 +137,11 @@ export default function AlignDialog({ path, onClose }) {
     onClose();
   };
 
-  const step = half ? t(half.side === 'scan' ? 'align.nowCt' : 'align.nowScan', { number: pairs.length + 1 }) : t('align.pickEither', { number: pairs.length + 1 });
+  const step = result?.auto
+    ? t('align.autoStep')
+    : half
+      ? t(half.side === 'scan' ? 'align.nowCt' : 'align.nowScan', { number: pairs.length + 1 })
+      : t('align.pickEither', { number: pairs.length + 1 });
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={t('align.title')} className="safe-top safe-bottom fixed inset-0 z-[800] flex flex-col bg-ink" data-testid="align">
@@ -111,7 +150,7 @@ export default function AlignDialog({ path, onClose }) {
           <h2 className="truncate text-sm font-semibold">
             {t('align.title')} · {baseName(path)}
           </h2>
-          <p className="truncate text-xs text-slate-400">{step}</p>
+          <p className="text-xs leading-snug text-slate-400">{step}</p>
         </div>
         <button type="button" className="icon-btn" onClick={onClose} aria-label={t('common.cancel')}>
           <X size={18} />
@@ -139,7 +178,7 @@ export default function AlignDialog({ path, onClose }) {
             </div>
             {ctView !== '3d' && (
               <div className="absolute inset-0">
-                <MprPane plane={ctView} onPick={(point) => add('ct', point)} markers={markers.ct} />
+                <MprPane plane={ctView} onPick={(point) => add('ct', point)} markers={markers.ct} preview={preview} />
               </div>
             )}
           </div>
@@ -160,20 +199,35 @@ export default function AlignDialog({ path, onClose }) {
               <Trash2 size={12} />
             </button>
           ))}
-          {result && (
+          {result && !result.auto && (
             <span className={`text-xs ${result.error < 1 ? 'text-emerald-400' : 'text-amber-300'}`} data-testid="align-error">
               {t(result.refined ? 'align.errorRefined' : 'align.errorPoints', { error: result.error.toFixed(2) })}
             </span>
           )}
-          {!result && pairs.length < 3 && <span className="text-xs text-slate-400">{t('align.needThree')}</span>}
+          {result?.auto && (
+            <span className={`max-w-prose text-xs leading-snug ${result.auto.weak ? 'text-amber-300' : 'text-emerald-400'}`} data-testid="align-auto" data-weak={result.auto.weak}>
+              {t('align.autoResult', { share: Math.round(result.auto.within * 100), typical: result.auto.typical.toFixed(2) })} {t(result.auto.weak ? 'align.autoWeak' : 'align.autoCheck')}
+            </span>
+          )}
+          {failed && (
+            <span className="max-w-prose text-xs leading-snug text-amber-300" data-testid="align-failed">
+              {t(`align.error.${failed}`, { defaultValue: t('align.error.failed') })}
+            </span>
+          )}
+          {busy === 'auto' && <span className="text-xs text-slate-300">{t('align.autoWorking')}</span>}
+          {!result && !failed && !busy && pairs.length < 3 && <span className="text-xs text-slate-400">{t('align.needThree')}</span>}
         </div>
-        <button type="button" className="btn" onClick={align} disabled={pairs.length < 3 || busy}>
+        <button type="button" className="btn" onClick={placeByItself} disabled={!!busy || !positions} data-testid="align-auto-button">
+          {busy === 'auto' ? <Spinner className="!h-4 !w-4" /> : <Sparkles size={15} />} {t('align.auto')}
+        </button>
+        <button type="button" className="btn" onClick={align} disabled={pairs.length < 3 || !!busy}>
           {t('align.align')}
         </button>
-        <button type="button" className="btn" onClick={fineTune} disabled={busy || !(result || saved)}>
-          <Wand2 size={15} /> {busy ? t('align.working') : t('align.fineTune')}
+        {/* An automatic placing already ends finer than this would. */}
+        <button type="button" className="btn" onClick={fineTune} disabled={!!busy || !(result || saved) || !!result?.auto}>
+          <Wand2 size={15} /> {busy === 'tune' ? t('align.working') : t('align.fineTune')}
         </button>
-        <button type="button" className="btn-primary" onClick={save} disabled={!result || busy}>
+        <button type="button" className="btn-primary" onClick={save} disabled={!result || !!busy}>
           <Check size={15} /> {t('align.save')}
         </button>
       </footer>

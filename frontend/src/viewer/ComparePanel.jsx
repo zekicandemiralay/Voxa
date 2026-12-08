@@ -1,0 +1,95 @@
+// What the comparison of a placed scan with the drawn teeth found: the colours'
+// meaning and a line per tooth.
+import { useTranslation } from 'react-i18next';
+import { X } from 'lucide-react';
+import useViewer from './viewerStore';
+import { stopCompare } from './compare';
+import { BAND, FULL, SCALE } from '../core/compare';
+import { baseName } from '../core/classify';
+import { Progress } from '../components/ui';
+
+const gradient = `linear-gradient(to right, ${SCALE.map(([d, [r, g, b]]) => `rgb(${r} ${g} ${b}) ${((d + FULL) / (2 * FULL)) * 100}%`).join(', ')})`;
+const signed = (value) => `${value > 0.005 ? '+' : value < -0.005 ? '−' : ''}${Math.abs(value).toFixed(2)}`;
+const percent = (share) => Math.round(share * 100);
+
+function Legend() {
+  const { t } = useTranslation();
+  return (
+    <div>
+      <div className="h-2 rounded" style={{ background: gradient }} />
+      <div className="flex justify-between text-[10px] tabular-nums text-slate-400">
+        <span>−{FULL} mm</span>
+        <span>0</span>
+        <span>+{FULL} mm</span>
+      </div>
+      <p className="text-[10px] leading-snug text-slate-400">{t('compare.legend')}</p>
+    </div>
+  );
+}
+
+function Results({ compare }) {
+  const { t } = useTranslation();
+  const result = compare.results.find((r) => r.path === compare.shown) || compare.results[0];
+  const twice = new Set(compare.results.map((r) => r.jaw)).size < compare.results.length;
+  return (
+    <>
+      {compare.results.length > 1 && (
+        <div className="flex flex-wrap gap-1">
+          {compare.results.map((r) => (
+            <button key={r.path} type="button" className={`chip !px-2 ${r === result ? 'chip-on' : ''}`} aria-pressed={r === result} onClick={() => useViewer.getState().set({ compare: { ...compare, shown: r.path } })} data-testid={`compare-${r.jaw}`}>
+              {t(`jaws.${r.jaw}`)}
+              {twice && ` · ${baseName(r.path)}`}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="font-medium" data-testid="compare-all">
+        {t('compare.all', { within: percent(result.all.within), band: BAND, typical: result.all.typical.toFixed(2) })}
+      </p>
+      <Legend />
+      {result.all.within < 0.5 && (
+        <p className="leading-snug text-amber-300" data-testid="compare-large">
+          {t('compare.large')}
+        </p>
+      )}
+      <table className="w-full text-right tabular-nums">
+        <thead className="text-[10px] text-slate-400">
+          <tr>
+            <th className="text-left font-normal">{t('compare.tooth')}</th>
+            <th className="font-normal">{t('compare.middle')}</th>
+            <th className="font-normal">{t('compare.typical')}</th>
+            <th className="font-normal">{t('compare.within', { band: BAND })}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {result.teeth.map((tooth) => (
+            <tr key={tooth.fdi} className="border-t border-white/10" data-testid={`compare-tooth-${tooth.fdi}`}>
+              <td className="text-left font-semibold">{tooth.fdi}</td>
+              <td>{signed(tooth.middle)}</td>
+              <td>{tooth.typical.toFixed(2)}</td>
+              <td>{t('compare.percent', { value: percent(tooth.within) })}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-[10px] leading-snug text-amber-200/90">{t('compare.note')}</p>
+    </>
+  );
+}
+
+export default function ComparePanel({ compare }) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-1.5" data-testid="compare-panel" data-status={compare.status}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-semibold">{t('compare.title')}</p>
+        <button type="button" className="rounded p-0.5 text-slate-400 hover:text-white" onClick={stopCompare} aria-label={t('compare.close')} title={t('compare.close')} data-testid="compare-close">
+          <X size={14} />
+        </button>
+      </div>
+      {compare.status === 'busy' && <Progress label={t('compare.working')} done={0} total={0} />}
+      {compare.status === 'failed' && <p className="leading-snug text-amber-300">{t(`compare.error.${compare.code}`, { defaultValue: t('compare.error.failed') })}</p>}
+      {compare.status === 'done' && <Results compare={compare} />}
+    </div>
+  );
+}

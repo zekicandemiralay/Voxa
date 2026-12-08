@@ -9,6 +9,7 @@ import { presetsFor3d, rendering } from './presets3d';
 import JawControls from './JawControls';
 import ToothAiControls from './ToothAiControls';
 import { shownTeeth } from './toothAi';
+import { currentCompare } from './compare';
 import DragHandle from './DragHandle';
 import { drawnParts } from './jaws';
 import { Spinner, Menu, MenuItem, toast } from '../components/ui';
@@ -27,6 +28,7 @@ const TAP_MOVE = 6;
  * @param onPick       (worldPoint, hit) replaces measuring (used while aligning)
  * @param markers      [{ point, color, label }]
  * @param colors       { [path]: RGB bytes per corner } drawn instead of the single colour
+ * @param shapes       { [path]: positions } drawn instead of the whole file (parts left out)
  * @param solo         show only this mesh for the moment
  * @param labels       [{ id, point, text, active, onClick, normal? }] tags that follow the model
  * @param lines        [{ id, points, color, strong, normal? }] drawn over the model
@@ -37,7 +39,7 @@ const TAP_MOVE = 6;
  *                     everything again (each new `at` once)
  * @param extra        more controls for the top right corner
  */
-export default function Pane3D({ showVolume = false, meshPaths = [], placed = true, onPick, markers, onDouble, toolbar = true, space, only, renderOverride, colors, solo, labels, lines, handles, look, extra }) {
+export default function Pane3D({ showVolume = false, meshPaths = [], placed = true, onPick, markers, onDouble, toolbar = true, space, only, renderOverride, colors, shapes, solo, labels, lines, handles, look, extra }) {
   const { t } = useTranslation();
   const holder = useRef(null);
   const scene = useRef(null);
@@ -70,12 +72,23 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
   const toothAiView = useViewer((s) => s.toothAiView);
   const toothAiHidden = useViewer((s) => s.toothAiHidden);
   const toothAiNumbers = useViewer((s) => s.toothAiNumbers);
+  // Placed scans coloured by their distance from those teeth, while that panel is open.
+  const found = useViewer(currentCompare);
+  const leftPanel = useViewer((s) => s.leftPanel);
+  const compare = showVolume && !onPick && leftPanel === 'toothAi' && found?.status === 'done' ? found : null;
   const teeth = useMemo(
-    () => (showVolume && !onPick ? shownTeeth(useViewer.getState()) : []),
+    () => (showVolume && !onPick && !compare ? shownTeeth(useViewer.getState()) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showVolume, !onPick, toothAi, toothAiView, toothAiHidden, seriesId]
+    [showVolume, !onPick, !compare, toothAi, toothAiView, toothAiHidden, seriesId]
   );
-  const teethAlone = showVolume && !onPick && toothAiView === 'teeth' && toothAi?.seriesId === seriesId && !!toothAi?.list;
+  const teethAlone = showVolume && !onPick && !compare && toothAiView === 'teeth' && toothAi?.seriesId === seriesId && !!toothAi?.list;
+  const comparedJaw = compare ? (compare.results.find((r) => r.path === compare.shown) || compare.results[0]) : null;
+  // The numbers written over what is on screen.
+  const numbered = useMemo(() => {
+    if (!comparedJaw) return teeth.filter((item) => item.kind === 'tooth');
+    const judged = new Set(comparedJaw.teeth.map((tooth) => tooth.fdi));
+    return (toothAi?.list || []).filter((item) => item.kind === 'tooth' && judged.has(item.fdi));
+  }, [teeth, comparedJaw, toothAi]);
   const jawShow = useViewer((s) => s.jawShow);
   const jawColors = useViewer((s) => s.jawColors);
   const storeTool = useViewer((s) => s.tool);
@@ -89,11 +102,19 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
     () => [
       ...meshPaths
         .filter((path) => meshes[path]?.positions && (!showVolume || transforms[path]?.matrix))
-        .map((path) => ({ path, ...meshes[path], matrix: placed ? transforms[path]?.matrix : null, colors: colors?.[path], ...(solo ? { visible: path === solo } : {}) })),
+        .map((path) => ({
+          path,
+          ...meshes[path],
+          ...(shapes?.[path] ? { positions: shapes[path] } : {}),
+          matrix: placed ? transforms[path]?.matrix : null,
+          colors: colors?.[path],
+          ...(solo ? { visible: path === solo } : {}),
+          ...(comparedJaw ? { visible: path === comparedJaw.path, opacity: 1, colors: path === comparedJaw.path ? comparedJaw.colors : null } : {}),
+        })),
       ...teeth.map((item) => ({ path: `tooth-ai:${item.key}`, positions: item.positions, color: item.color, onTop: !teethAlone })),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [meshPaths.join('\n'), meshes, transforms, placed, showVolume, colors, solo, teeth, teethAlone]
+    [meshPaths.join('\n'), meshes, transforms, placed, showVolume, colors, shapes, solo, teeth, teethAlone, comparedJaw]
   );
   const loadingMeshes = meshPaths.some((path) => !meshes[path]);
 
@@ -144,8 +165,8 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
   }, [volume, stats, showVolume, quality]);
 
   useEffect(() => {
-    if (scene.current && showVolume && volume) scene.current.setRendering({ ...rendering(volume.meta, stats, render), ...(teethAlone ? { visible: false } : {}) });
-  }, [render, volume, stats, showVolume, preparing, teethAlone]);
+    if (scene.current && showVolume && volume) scene.current.setRendering({ ...rendering(volume.meta, stats, render), ...(teethAlone || comparedJaw ? { visible: false } : {}) });
+  }, [render, volume, stats, showVolume, preparing, teethAlone, comparedJaw]);
 
   useEffect(() => {
     if (scene.current && showVolume) scene.current.setParts(separation || null, drawnParts(jawShow, jawColors));
@@ -155,13 +176,18 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
     scene.current?.setMeshes(list);
   }, [list]);
 
-  // Teeth on their own are framed on their own; the scan again when it comes back.
-  const framedTeeth = useRef(false);
+  // Teeth on their own are framed on their own; the scan again when it comes back. A
+  // compared scan is turned to show its biting side.
+  const alone = comparedJaw ? comparedJaw.path : teethAlone ? 'teeth' : '';
+  const framed = useRef('');
   useEffect(() => {
-    if (!scene.current || framedTeeth.current === teethAlone || preparing) return;
-    framedTeeth.current = teethAlone;
-    scene.current.refit();
-  }, [teethAlone, list, preparing]);
+    if (!scene.current || framed.current === alone || preparing) return;
+    const compared = framed.current && framed.current !== 'teeth';
+    framed.current = alone;
+    if (comparedJaw) scene.current.setView(comparedJaw.jaw === 'upper' ? 'bottom' : 'top');
+    else if (compared) scene.current.setView('front');
+    else scene.current.refit();
+  }, [alone, list, preparing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // After the effect above, so the framing takes in what is now visible.
   useEffect(() => {
@@ -302,8 +328,7 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
 
       {api &&
         toothAiNumbers &&
-        teeth
-          .filter((item) => item.kind === 'tooth')
+        numbered
           .map((item) => {
             const [x, y] = api.project(item.label);
             return (

@@ -46,6 +46,7 @@ const initial = () => ({
   toothAiView: 'teeth', // 'teeth' (alone) | 'both' (over the scan) | 'scan' (not drawn)
   toothAiHidden: {}, // key -> true
   toothAiNumbers: true,
+  compare: null, // placed scans held against those teeth (viewer/compare.js)
 
   annotations: [],
   arch: null,
@@ -59,6 +60,7 @@ const initial = () => ({
   toothPick: null, // { path, fdi, first } while the two ends of a tooth are being tapped
   toothDraft: null, // { path, fdi, points } while an end is being dragged
   toothUndo: null, // { path, fdi, before, after }: the last change to one tooth
+  toothHidden: {}, // `path|fdi` -> true: teeth taken out of the picture for the moment
   look: null, // { from, up, focus?, at } or { fit, at }: a request to the 3D view
 });
 
@@ -102,6 +104,7 @@ const useViewer = create((set, get) => ({
       toothAi: null,
       toothAiHidden: {},
       toothAiView: 'teeth',
+      compare: null,
     });
   },
 

@@ -13,7 +13,7 @@ process.env.JWT_SECRET = 'test-secret';
 const { createApp } = require('../src/index');
 const { getDb, closeDb } = require('../src/db');
 const { collectGarbage, filePath } = require('../src/services/fileStore');
-const { mergeState } = require('../src/services/merge');
+const { mergeState, mergeFiles, withFiles } = require('../src/services/merge');
 
 let server;
 let base;
@@ -169,6 +169,37 @@ test('two devices: measurements merge, the newest name wins', async () => {
   assert.deepEqual(mergeState(left, right), web.mergeState(left, right));
   assert.deepEqual(mergeState(right, left), web.mergeState(right, left));
   assert.deepEqual(mergeState(null, left), web.mergeState(null, left));
+});
+
+test('a file added on one device is not lost when another saves without knowing of it', async () => {
+  const a = blob(20);
+  const b = blob(21);
+  const scan = blob(22, 500);
+  const files = [entry(a, 'CT/1.dcm'), entry(b, 'CT/2.dcm')];
+  const added = { ...entry(scan, 'added/one/upper.stl'), kind: 'stl', triangles: 8 };
+  await upload(bora, a);
+  await upload(bora, b);
+  const put = async (manifest, extra) => (await call(bora, 'PUT', '/api/cases/case-grow', { body: casePut(manifest, extra) })).body;
+  assert.equal((await put(files)).complete, true);
+  assert.equal((await put([...files, added])).complete, false);
+  await upload(bora, scan);
+
+  // The device that never saw the scan saves a measurement.
+  const stale = await put(files, { state: { annotations: [{ id: 'm', u: 1 }] } });
+  assert.deepEqual(stale.manifest.map((f) => f.path), ['CT/1.dcm', 'CT/2.dcm', 'added/one/upper.stl']);
+  assert.equal(stale.complete, true);
+  const full = (await call(bora, 'GET', '/api/cases/case-grow')).body;
+  assert.equal(full.manifest.length, 3);
+  assert.deepEqual(full.summary.meshes, [{ path: 'added/one/upper.stl', triangles: 8 }]);
+  assert.equal(full.summary.files, 3);
+  assert.equal(full.summary.bytes, 2500);
+  assert.deepEqual((await call(bora, 'GET', `/api/files/${sha(scan)}`)).body, scan);
+
+  const web = await import(pathToFileURL(path.join(__dirname, '..', '..', 'frontend', 'src', 'lib', 'merge.js')).href);
+  const other = [files[0], { ...added, path: 'added/two/lower.stl' }];
+  assert.deepEqual(mergeFiles(files, other), web.mergeFiles(files, other));
+  assert.equal(mergeFiles(files, other).length, 3);
+  assert.deepEqual(withFiles({ title: 'x' }, mergeFiles(files, other)), web.withFiles({ title: 'x' }, mergeFiles(files, other)));
 });
 
 test('deleting removes the files and the details, and stays deleted', async () => {

@@ -1,17 +1,19 @@
 // What is in the case, and what has been measured.
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Box, Download, Eye, EyeOff, FileText, Info, Layers, Link2, Link2Off, Ruler, Trash2 } from 'lucide-react';
+import { Box, Download, Eye, EyeOff, FileText, Info, Layers, Link2, Link2Off, Plus, Ruler, Trash2 } from 'lucide-react';
 import useViewer from './viewerStore';
 import useSettings from '../store/settingsStore';
 import { formatDicomDate } from '../pages/Library';
-import { askConfirm, toast } from '../components/ui';
+import { Spinner, askConfirm, toast } from '../components/ui';
 import { bounds, measureMesh, writeStl } from '../core/stl';
 import { angleDeg, formatMm } from '../core/measure';
 import { distance } from '../core/vec';
 import { baseName, extensionOf } from '../core/classify';
 import { saveBlob } from '../lib/saveFile';
-import { getBlob } from '../lib/cases';
+import { addModels, getBlob } from '../lib/cases';
+import { pickFiles } from '../lib/pick';
+import { runIngest } from '../lib/tasks';
 import Section from './Section';
 import BoltonPanel from './BoltonPanel';
 
@@ -108,6 +110,33 @@ function ModelRow({ file, volumeAvailable, onSelect, onAlign, active }) {
         )}
       </div>
     </Row>
+  );
+}
+
+/** An STL that arrived after the case was made, such as a scan taken to go with a CT. */
+function AddModel({ caseId }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+
+  const add = async () => {
+    const inputs = await pickFiles();
+    if (!inputs.length) return;
+    setBusy(true);
+    try {
+      const { entries } = await runIngest(inputs);
+      const added = await addModels(caseId, entries);
+      toast(added.length ? t('viewer.modelsAdded', { count: added.length }) : t('viewer.noStl'), { error: !added.length });
+    } catch (err) {
+      console.error(err);
+      toast(t(`import.error.${err.code}`, { defaultValue: t('import.error.failed') }), { error: true });
+    }
+    setBusy(false);
+  };
+
+  return (
+    <button type="button" className="chip mx-2" onClick={add} disabled={busy} data-testid="add-model">
+      {busy ? <Spinner className="!h-3 !w-3" /> : <Plus size={13} />} {t('viewer.addModel')}
+    </button>
   );
 }
 
@@ -233,11 +262,12 @@ export default function SidePanel({ series, models, documents, onSelect, onAlign
         </Section>
       )}
 
-      {models.length > 0 && (
+      {(models.length > 0 || volumeAvailable) && (
         <Section title={t('viewer.models')} icon={Box}>
           {models.map((file) => (
             <ModelRow key={file.path} file={file} volumeAvailable={volumeAvailable} active={active('model', file.path)} onSelect={() => onSelect({ type: 'model', id: file.path })} onAlign={() => onAlign(file.path)} />
           ))}
+          <AddModel key={record.id} caseId={record.id} />
         </Section>
       )}
 

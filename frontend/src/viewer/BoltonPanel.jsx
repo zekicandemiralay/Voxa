@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Download, ListChecks, Percent } from 'lucide-react';
 import useViewer from './viewerStore';
 import Section from './Section';
-import { chooseJawFile, focusTooth, goToTooth, occlusalView, placeTooth, toothColor, toothView, useDentition } from './dental';
+import { chooseJawFile, focusTooth, goToTooth, hiddenKey, occlusalView, placeTooth, toggleHidden, toothColor, toothView, useDentition } from './dental';
 import { JAWS, toothWidth, unusualWidth } from '../core/teeth';
 import { ARCH_ORDER, bolton, boltonCsv, sameEnds, shiftNumbers } from '../core/bolton';
 import { baseName } from '../core/classify';
@@ -21,6 +21,7 @@ function showJaw(models, jaw) {
 function Chart({ name, jaw }) {
   const selected = useViewer((s) => s.toothSelected);
   const detailed = useViewer((s) => s.toothColors) === 'detailed';
+  const hidden = useViewer((s) => s.toothHidden);
   return [ARCH_ORDER[name].slice(0, 8), ARCH_ORDER[name].slice(8)].map((row) => (
     <div key={row[0]} className="grid grid-cols-8 gap-px">
       {row.map((fdi) => {
@@ -30,7 +31,7 @@ function Chart({ name, jaw }) {
           <button
             key={fdi}
             type="button"
-            className={`rounded py-0.5 text-center leading-tight ${active ? 'bg-accent/30 ring-1 ring-accent' : 'bg-white/5 hover:bg-white/10'}`}
+            className={`rounded py-0.5 text-center leading-tight ${active ? 'bg-accent/30 ring-1 ring-accent' : 'bg-white/5 hover:bg-white/10'} ${hidden[hiddenKey(jaw.path, fdi)] ? 'opacity-40' : ''}`}
             style={width && detailed ? { boxShadow: `inset 0 3px 0 ${toothColor(fdi)}` } : undefined}
             onClick={() => focusTooth(jaw, fdi)}
             data-testid={`tooth-${fdi}`}
@@ -49,6 +50,7 @@ function ToothEditor({ name, jaw, fdi }) {
   const width = jaw.widths[fdi];
   const own = jaw.proposed[fdi];
   const changed = !!own && !sameEnds(own, jaw.placed[fdi]);
+  const hidden = useViewer((s) => !!s.toothHidden[hiddenKey(jaw.path, fdi)]);
 
   const renumber = (delta) => {
     const next = shiftNumbers(jaw.teeth, fdi, delta);
@@ -67,6 +69,11 @@ function ToothEditor({ name, jaw, fdi }) {
         <button type="button" className="chip" onClick={() => useViewer.getState().set({ toothPick: { path: jaw.path, fdi, first: null }, look: toothView(jaw, fdi) })} data-testid="tooth-place">
           {t('bolton.setEnds')}
         </button>
+        {width && (
+          <button type="button" className={`chip ${hidden ? 'chip-on' : ''}`} onClick={() => toggleHidden(jaw.path, fdi)} aria-pressed={hidden} data-testid="editor-hide">
+            {t(hidden ? 'bolton.unhide' : 'bolton.hide')}
+          </button>
+        )}
         {width && (
           <button type="button" className="chip" onClick={() => placeTooth(name, jaw, fdi, null)} data-testid="tooth-remove">
             {t('bolton.remove')}
@@ -195,7 +202,7 @@ export default function BoltonPanel({ models, onCheck }) {
   const { t, i18n } = useTranslation();
   const dentition = useDentition(models);
   const selected = useViewer((s) => s.toothSelected);
-  const hidden = useViewer((s) => models.some((m) => s.meshes[m.path] && !s.meshes[m.path].visible));
+  const hidden = useViewer((s) => Object.keys(s.toothHidden).length > 0 || models.some((m) => s.meshes[m.path] && !s.meshes[m.path].visible));
   const jaws = { upper: dentition.upper.path, lower: dentition.lower.path };
   const editing = selected && JAWS.find((name) => dentition[name].path === selected.path && dentition[name].found);
   const both = jaws.upper && jaws.lower;
@@ -209,7 +216,7 @@ export default function BoltonPanel({ models, onCheck }) {
   const marked = JAWS.some((name) => Object.keys(dentition[name].teeth).length);
 
   const showAll = () => {
-    useViewer.getState().set({ toothSelected: null, toothPick: null });
+    useViewer.getState().set({ toothSelected: null, toothPick: null, toothHidden: {} });
     for (const model of models) if (useViewer.getState().meshes[model.path]) useViewer.getState().setMesh(model.path, { visible: true });
   };
 

@@ -4,7 +4,7 @@ import VolumeWorker from '../workers/volume.worker.js?worker';
 import { Volume } from '../core/volume';
 import { workingFactor } from '../core/jaws';
 
-function run(Worker, message, { onProgress, signal } = {}) {
+function run(Worker, message, { onProgress, signal, transfer = [] } = {}) {
   return new Promise((resolve, reject) => {
     const worker = new Worker();
     const stop = () => {
@@ -30,7 +30,7 @@ function run(Worker, message, { onProgress, signal } = {}) {
       stop();
       reject(Object.assign(new Error(event.message || 'worker failed'), { code: 'memory' }));
     };
-    worker.postMessage(message);
+    worker.postMessage(message, transfer);
   });
 }
 
@@ -63,6 +63,21 @@ export async function runToothSurfaces(volume, { grid, answer, dims, parts: know
 export async function runSurface(volume, iso, downsample, { only, ...options } = {}) {
   const { positions } = await run(VolumeWorker, { type: 'surface', volume: parts(volume), iso, downsample, only }, options);
   return positions;
+}
+
+/**
+ * Places a surface scan on a CT (core/autofit.js). `volume` is a copy of the part with
+ * the teeth, made for this call: its values are handed over, not copied again.
+ */
+export async function runAutoFit(volume, request, options) {
+  const { fit } = await run(VolumeWorker, { type: 'autofit', volume: parts(volume), ...request }, { ...options, transfer: [volume.data.buffer] });
+  return fit;
+}
+
+/** scans = [{ path, positions, matrix, flip }] against teeth = [{ fdi, positions }]. */
+export async function runCompare(scans, teeth, options) {
+  const { results } = await run(VolumeWorker, { type: 'compare', scans, teeth }, options);
+  return results;
 }
 
 /** The scan is shrunk before it is sent: a full cone-beam scan is too large to copy. */

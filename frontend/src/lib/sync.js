@@ -3,7 +3,7 @@
 import { apiUrl } from './apiUrl';
 import { db } from './db';
 import { emit, on } from './events';
-import { emptyState, mergeState } from './merge';
+import { emptyState, mergeFiles, mergeState, withFiles } from './merge';
 import { askPersistentStorage } from './storage';
 import { dicomInfoOf, mimeFor } from '../core/ingest';
 
@@ -135,9 +135,61 @@ export async function uploadCase(id, userId, { onProgress, signal } = {}) {
   emit('cases');
 }
 
+/** Sends files added to a synced case since it was uploaded, before the case lists them. */
+async function sendAdded(record) {
+  const shas = new Map();
+  for (const file of record.manifest.filter((f) => !f.sha256)) {
+    const row = await db.files.get([record.id, file.path]);
+    if (!row) throw new Error(`missing file ${file.path}`);
+    const sha = await sha256(row.blob);
+    await uploadFile(sha, row.blob, undefined, () => {});
+    shas.set(file.path, sha);
+  }
+  if (!shas.size) return record;
+  return db.transaction('rw', db.cases, async () => {
+    const current = await db.cases.get(record.id);
+    if (!current) return record;
+    current.manifest = current.manifest.map((f) => (shas.has(f.path) ? { ...f, sha256: shas.get(f.path) } : f));
+    await db.cases.put(current);
+    return current;
+  });
+}
+
+/** Downloads one file of a case and keeps it only if it is whole. */
+async function fetchFile(id, file, signal) {
+  const res = await request(`/api/files/${file.sha256}`, { signal });
+  const blob = new Blob([await res.arrayBuffer()], { type: mimeFor(file.path) });
+  // Never keep a cut-off download or an error page as "the file".
+  if (blob.size !== file.size || (await sha256(blob)) !== file.sha256) throw new ServerError(502, 'damaged download');
+  const row = { caseId: id, path: file.path, blob };
+  await db.files.put(row);
+  return row;
+}
+
+/**
+ * Takes over files another device added to a case. If this device holds the case's files,
+ * the new ones are fetched first, so a case never lists a file it only half has.
+ */
+async function takeFiles(id, manifest) {
+  const local = await db.cases.get(id);
+  if (!local || !manifest) return;
+  const known = new Set(local.manifest.map((f) => f.path));
+  const added = manifest.filter((f) => !known.has(f.path));
+  if (!added.length) return;
+  if (local.onDevice) for (const file of added) await fetchFile(id, file);
+  await db.transaction('rw', db.cases, async () => {
+    const current = await db.cases.get(id);
+    if (!current) return;
+    current.manifest = mergeFiles(current.manifest, added);
+    current.summary = withFiles(current.summary, current.manifest);
+    await db.cases.put(current);
+  });
+}
+
 async function pushDirty(userId) {
-  for (const record of await db.cases.where('ownerId').equals(userId).toArray()) {
+  for (let record of await db.cases.where('ownerId').equals(userId).toArray()) {
     if (record.sync !== 'cloud' || !record.dirty || !record.uploaded) continue;
+    record = await sendAdded(record);
     let saved;
     try {
       saved = await send('PUT', `/api/cases/${record.id}`, casePayload(record));
@@ -145,6 +197,8 @@ async function pushDirty(userId) {
       if (err.status === 410) continue; // deleted on another device: the pull below removes it here
       throw err;
     }
+    // The server may know files from another device: take them before noting this save as seen.
+    await takeFiles(record.id, saved.manifest);
     await db.transaction('rw', db.cases, async () => {
       const current = await db.cases.get(record.id);
       if (!current) return;
@@ -195,6 +249,7 @@ async function pull(userId) {
     if (local && (local.sync !== 'cloud' || local.ownerId !== userId)) continue;
     if (local && local.serverUpdatedAt === remote.updatedAt && local.uploaded === remote.complete) continue;
     const full = await json(`/api/cases/${remote.id}`);
+    await takeFiles(remote.id, full.manifest);
     await db.transaction('rw', db.cases, async () => {
       const current = await db.cases.get(remote.id);
       if (!current) {
@@ -245,14 +300,7 @@ export async function downloadCase(id, { onProgress, signal } = {}) {
   await pool(record.manifest, async (file) => {
     signal?.throwIfAborted();
     let row = await db.files.get([id, file.path]);
-    if (!row || row.blob.size !== file.size) {
-      const res = await request(`/api/files/${file.sha256}`, { signal });
-      const blob = new Blob([await res.arrayBuffer()], { type: mimeFor(file.path) });
-      // Never keep a cut-off download or an error page as "the file".
-      if (blob.size !== file.size || (await sha256(blob)) !== file.sha256) throw new ServerError(502, 'damaged download');
-      row = { caseId: id, path: file.path, blob };
-      await db.files.put(row);
-    }
+    if (!row || row.blob.size !== file.size) row = await fetchFile(id, file, signal);
     if (file.kind === 'dicom') infos[file.path] = await dicomInfoOf(row.blob);
     done += file.size;
     onProgress?.({ stage: 'download', done, total });

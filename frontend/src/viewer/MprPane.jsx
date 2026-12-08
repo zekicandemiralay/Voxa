@@ -27,8 +27,11 @@ function meshInWorld(positions, matrix) {
   return moved;
 }
 
-/** `onPick(worldPoint)` replaces the normal behaviour (used while aligning a scan). */
-export default function MprPane({ plane, onDouble, onPick, markers }) {
+/**
+ * `onPick(worldPoint)` replaces the normal behaviour (used while aligning a scan).
+ * `preview` = { path, positions, matrix, color }: a placing not yet saved, outlined.
+ */
+export default function MprPane({ plane, onDouble, onPick, markers, preview }) {
   const { t } = useTranslation();
   const volume = useViewer((s) => s.volume);
   const cross = useViewer((s) => s.cross);
@@ -143,12 +146,13 @@ export default function MprPane({ plane, onDouble, onPick, markers }) {
     };
     for (const [path, mesh] of Object.entries(meshes)) {
       const matrix = transforms[path]?.matrix;
-      if (!matrix || !mesh.visible || !mesh.positions) continue;
+      if (path === preview?.path || !matrix || !mesh.visible || !mesh.positions) continue;
       outline(`${path}|${plane}|${index}|${matrix.join(',')}`, () => meshInWorld(mesh.positions, matrix), mesh.lineColor || mesh.color);
     }
+    if (preview) outline(`preview:${preview.path}|${plane}|${index}|${preview.matrix.join(',')}`, () => meshInWorld(preview.positions, preview.matrix), preview.color);
     for (const item of teeth) outline(`${seriesId}|${item.key}|${item.positions.length}|${plane}|${index}`, () => item.positions, item.color);
     return out;
-  }, [volume, plane, index, meshes, transforms, teeth, seriesId]);
+  }, [volume, plane, index, meshes, transforms, teeth, seriesId, preview]);
 
   const overlay = (ctx, g) => {
     for (const { color, segments } of contours) {

@@ -1,6 +1,6 @@
 // The heavy work, off the main thread: decoding and stacking a volume, turning it
-// into a surface, separating the jaws, finding the teeth on a scan, and drawing the
-// teeth the optional tooth finder found in a CT.
+// into a surface, separating the jaws, finding the teeth on a scan, placing a scan
+// on a CT, and drawing and comparing the teeth the optional tooth finder found.
 import { installEngines } from './engines';
 import { loadVolume } from '../core/dicom/series';
 import { analyse } from '../core/window';
@@ -9,6 +9,8 @@ import { findToothRegions } from '../core/teeth';
 import { onlyParts, separateJaws } from '../core/jaws';
 import { decodeTeeth, smoothSurface, toothSurface } from '../core/toothAi';
 import { Volume } from '../core/volume';
+import { autoFit } from '../core/autofit';
+import { compareScan } from '../core/compare';
 
 installEngines();
 
@@ -59,6 +61,31 @@ self.onmessage = async ({ data }) => {
     } else if (data.type === 'teeth') {
       const found = findToothRegions(data.positions, { jaw: data.jaw, flip: data.flip });
       self.postMessage({ type: 'done', found }, [found.region.buffer]);
+    } else if (data.type === 'autofit') {
+      const { positions, flip, levels, teeth, separation } = data;
+      const volume = new Volume(data.volume);
+      const attempt = (jaws) => {
+        const scans = jaws.map((jaw) => ({ jaw, found: findToothRegions(positions, { jaw, flip }) }));
+        return autoFit({ volume, positions, scans, levels, teeth, separation });
+      };
+      let fit;
+      try {
+        fit = attempt(data.jaws);
+      } catch (err) {
+        // A file name can be wrong about the jaw.
+        if (err.code !== 'no-fit' || !data.otherwise) throw err;
+        fit = attempt([data.otherwise]);
+      }
+      self.postMessage({ type: 'done', fit });
+    } else if (data.type === 'compare') {
+      const results = data.scans.map(({ path, positions, matrix, flip }, n) => {
+        // The numbering does not matter here, only where the crowns are.
+        const found = findToothRegions(positions, { jaw: 'upper', flip });
+        const result = { path, ...compareScan({ positions, region: found.region, matrix, teeth: data.teeth, up: found.up }) };
+        self.postMessage({ type: 'progress', done: n + 1, total: data.scans.length });
+        return result;
+      });
+      self.postMessage({ type: 'done', results }, results.map((r) => r.colors.buffer));
     }
   } catch (err) {
     self.postMessage({ type: 'error', code: err.code || (err instanceof RangeError ? 'memory' : 'failed'), message: String(err.message || err), detail: err.detail });
