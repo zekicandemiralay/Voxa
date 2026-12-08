@@ -1,12 +1,13 @@
 // What the comparison of a placed scan with the drawn teeth found: the colours'
-// meaning and a line per tooth.
+// meaning and a line per tooth, which can be saved as a table.
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import useViewer from './viewerStore';
 import { stopCompare } from './compare';
-import { BAND, FULL, SCALE } from '../core/compare';
+import { BAND, FULL, SCALE, compareCsv } from '../core/compare';
 import { baseName } from '../core/classify';
-import { Progress } from '../components/ui';
+import { saveBlob } from '../lib/saveFile';
+import { Progress, toast } from '../components/ui';
 
 const gradient = `linear-gradient(to right, ${SCALE.map(([d, [r, g, b]]) => `rgb(${r} ${g} ${b}) ${((d + FULL) / (2 * FULL)) * 100}%`).join(', ')})`;
 const signed = (value) => `${value > 0.005 ? '+' : value < -0.005 ? '−' : ''}${Math.abs(value).toFixed(2)}`;
@@ -27,18 +28,44 @@ function Legend() {
   );
 }
 
+/** Every compared scan's figures, as a file for a spreadsheet or the patient's notes. */
+async function saveTable(results, name, t, language) {
+  const decimal = language?.startsWith('tr') ? ',' : '.';
+  const csv = compareCsv({
+    scans: results.map((r) => ({ name: name(r), teeth: r.teeth, all: r.all })),
+    text: {
+      jaw: t('compare.jaw'),
+      tooth: t('compare.tooth'),
+      middle: t('compare.middle'),
+      typical: t('compare.typical'),
+      within: t('compare.share', { band: String(BAND).replace('.', decimal) }),
+      all: t('compare.every'),
+      meaning: t('compare.meaning'),
+      note: t('compare.note'),
+    },
+    decimal,
+  });
+  try {
+    await saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'voxa-compare.csv');
+  } catch (err) {
+    console.error(err);
+    toast(t('viewer.saveFailed'), { error: true });
+  }
+}
+
 function Results({ compare }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const result = compare.results.find((r) => r.path === compare.shown) || compare.results[0];
   const twice = new Set(compare.results.map((r) => r.jaw)).size < compare.results.length;
+  // Two scans of one jaw are told apart by their files' names.
+  const name = (r) => `${t(`jaws.${r.jaw}`)}${twice ? ` · ${baseName(r.path)}` : ''}`;
   return (
     <>
       {compare.results.length > 1 && (
         <div className="flex flex-wrap gap-1">
           {compare.results.map((r) => (
             <button key={r.path} type="button" className={`chip !px-2 ${r === result ? 'chip-on' : ''}`} aria-pressed={r === result} onClick={() => useViewer.getState().set({ compare: { ...compare, shown: r.path } })} data-testid={`compare-${r.jaw}`}>
-              {t(`jaws.${r.jaw}`)}
-              {twice && ` · ${baseName(r.path)}`}
+              {name(r)}
             </button>
           ))}
         </div>
@@ -52,6 +79,10 @@ function Results({ compare }) {
           {t('compare.large')}
         </p>
       )}
+      {/* Above the table, so that it is in sight when the view is small. */}
+      <button type="button" className="chip" onClick={() => saveTable(compare.results, name, t, i18n.language)} data-testid="compare-save">
+        <Download size={13} /> {t('compare.saveTable')}
+      </button>
       <table className="w-full text-right tabular-nums">
         <thead className="text-[10px] text-slate-400">
           <tr>

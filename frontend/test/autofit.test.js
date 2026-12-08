@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { autoFit, cropVolume } from '../src/core/autofit.js';
-import { BAND, FULL, compareScan, distanceColor } from '../src/core/compare.js';
+import { BAND, FULL, compareCsv, compareScan, distanceColor } from '../src/core/compare.js';
 import { findToothRegions } from '../src/core/teeth.js';
 import { applyMatrix } from '../src/core/vec.js';
 import { makeJaw } from './helpers/jaw.js';
@@ -154,6 +154,33 @@ test('a part cut out of a volume keeps its place and its values', () => {
     const there = volume.voxelToWorld([i + 40, j + 30, k + 10]);
     part.voxelToWorld([i, j, k]).forEach((v, a) => assert.ok(Math.abs(v - there[a]) < 1e-9));
   }
+});
+
+test('the comparison saves as a table a spreadsheet reads, in either number style', () => {
+  const text = { jaw: 'Jaw', tooth: 'Tooth', middle: 'Diff. (mm)', typical: 'Typical (mm)', within: '≤ 0.25 mm (%)', all: 'All crowns', meaning: 'What it is, said "plainly"', note: 'Not certified; check it' };
+  const figures = (middle, typical, within) => ({ middle, typical, within });
+  const scans = [
+    { name: 'Upper jaw', teeth: [{ fdi: 11, ...figures(0.114, 0.126, 0.834) }, { fdi: 21, ...figures(-0.002, 0.1, 1) }], all: figures(0.06, 0.12, 0.9) },
+    { name: 'Lower jaw · alt, son.stl', teeth: [{ fdi: 31, ...figures(-0.31, 0.31, 0.2) }], all: figures(-0.31, 0.31, 0.2) },
+  ];
+  const dotted = compareCsv({ scans, text });
+  assert.equal(dotted.charCodeAt(0), 0xfeff);
+  assert.deepEqual(dotted.slice(1).split('\r\n'), [
+    'Jaw,Tooth,Diff. (mm),Typical (mm),≤ 0.25 mm (%)',
+    'Upper jaw,11,0.11,0.13,83',
+    'Upper jaw,21,0.00,0.10,100', // never "-0.00"
+    'Upper jaw,All crowns,0.06,0.12,90',
+    '"Lower jaw · alt, son.stl",31,-0.31,0.31,20',
+    '"Lower jaw · alt, son.stl",All crowns,-0.31,0.31,20',
+    '',
+    '"What it is, said ""plainly"""',
+    'Not certified; check it',
+    '',
+  ]);
+  const commas = compareCsv({ scans, text, decimal: ',' }).split('\r\n');
+  assert.equal(commas[1], 'Upper jaw;11;0,11;0,13;83');
+  assert.equal(commas[4], 'Lower jaw · alt, son.stl;31;-0,31;0,31;20');
+  assert.equal(commas[8], '"Not certified; check it"');
 });
 
 test('colours run from blue inside through green to red outside', () => {

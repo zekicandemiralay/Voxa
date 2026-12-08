@@ -21,7 +21,7 @@ A DICOM and STL viewer for **Windows, macOS, Android and the web**: CT/MR/CBCT s
 | Teeth on jaw scans | one colour and FDI number per tooth; Bolton anterior and overall ratios from an upper and a lower STL. Found from shape; every tooth can be checked one by one, its ends dragged, the tooth hidden or a wrong mark removed; widths and ratios save as a CSV table |
 | Teeth in a dental CT | *optional download, Windows and macOS:* each tooth with its roots and FDI number, shown in 3D and outlined on the slices, saved as STL. See [The optional tooth finder](#the-optional-tooth-finder) |
 | Surface scans | view STL; add one to a case you already have; place a jaw scan on the CT automatically, or any scan by matching points; fine-tune, see its outline on the slices; export the placed STL |
-| Scan against CT teeth | *with the optional tooth finder:* the crowns of a placed scan coloured by their distance from the teeth drawn from the CT, with figures for each tooth |
+| Scan against CT teeth | *with the optional tooth finder:* the crowns of a placed scan coloured by their distance from the teeth drawn from the CT, with figures for each tooth that save as a CSV table |
 | 2D series | X-ray, ultrasound clips and other image series |
 | Measuring | distance, angle, area with mean value, point value; saved with the case |
 | Exporting | pictures of any view; the CT surface as STL |

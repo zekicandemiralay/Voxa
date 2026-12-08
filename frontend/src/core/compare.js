@@ -6,6 +6,7 @@
 // is in the placing of the scan.
 import { applyMatrix, cross, dot, normalize, sub } from './vec.js';
 import { weld } from './teeth.js';
+import { csvNumber, csvText } from './csv.js';
 
 export const BAND = 0.25; // mm: closer than this is shown as agreeing
 export const FULL = 0.75; // mm at which the colour is at its strongest
@@ -163,6 +164,24 @@ const figures = (list) => {
     within: sizes.filter((d) => d <= BAND).length / sizes.length,
   };
 };
+
+/**
+ * The comparison as a table for a spreadsheet: for each scan a row per tooth, then one for
+ * all its crowns. `scans` is [{ name, teeth, all }] with the figures compareScan gives;
+ * `text` holds the headings and what the table needs saying; `decimal` as in core/csv.js.
+ */
+export function compareCsv({ scans, text, decimal = '.' }) {
+  const number = csvNumber(decimal);
+  // Rounded first, so that nothing reads "-0.00".
+  const row = (name, tooth, { middle, typical, within }) => [name, tooth, number(Math.round(middle * 100) / 100 || 0), number(typical), Math.round(within * 100)];
+  const rows = [[text.jaw, text.tooth, text.middle, text.typical, text.within]];
+  for (const { name, teeth, all } of scans) {
+    for (const tooth of teeth) rows.push(row(name, tooth.fdi, tooth));
+    rows.push(row(name, text.all, all));
+  }
+  rows.push([], [text.meaning], [text.note]);
+  return csvText(rows, decimal);
+}
 
 /**
  * @param positions the scan's triangles, as in its file

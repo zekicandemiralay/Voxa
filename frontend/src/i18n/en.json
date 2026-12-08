@@ -553,6 +553,11 @@
     "typical": "Typical (mm)",
     "within": "≤ {{band}} mm",
     "percent": "{{value}}%",
+    "saveTable": "Save table (CSV)",
+    "jaw": "Jaw",
+    "every": "All crowns",
+    "share": "≤ {{band}} mm (%)",
+    "meaning": "Distance of the placed STL scan from the teeth the tooth finder drew on the CT. Difference: + where the scan lies outside the drawn tooth, − where inside.",
     "note": "The differences include any error in the placing. Only the crowns are compared. Not a certified medical device: check on the slices.",
     "error": {
       "nothing": "No shared tooth surface was found to compare. Check how the scan is placed.",

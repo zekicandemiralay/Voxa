@@ -576,6 +576,25 @@ async function scanOnCt(browser, server, watch) {
   assert.ok(typical[typical.length >> 1] < 0.35, `typical differences ${typical}`);
   await sleep(700);
   await h.shot('51-compare');
+
+  step('the comparison saves as a table');
+  const cdp = await browser.target().createCDPSession();
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DOWNLOADS, browserContextId: context.id });
+  await h.click('[data-testid=compare-save]');
+  const table = join(DOWNLOADS, 'voxa-compare.csv');
+  for (let i = 0; i < 50 && !existsSync(table); i++) await sleep(100);
+  const csv = readFileSync(table, 'utf8');
+  assert.equal(csv.charCodeAt(0), 0xfeff, 'marked as UTF-8 for spreadsheets');
+  const lines = csv.slice(1).split('\r\n');
+  assert.equal(lines[0], 'Çene;Diş;Fark (mm);Tipik (mm);≤ 0,25 mm (%)');
+  // The same figures as on screen, with the signs and decimals a spreadsheet reads as numbers.
+  const plain = (value) => value.replace('−', '-').replace('+', '').replace('.', ',').replace('%', '');
+  assert.deepEqual(
+    lines.filter((line) => /^Üst çene;\d\d;/.test(line)),
+    rows.map((row) => ['Üst çene', ...row.map(plain)].join(';'))
+  );
+  assert.ok(lines.some((line) => line.startsWith('Üst çene;Tüm kronlar;')), 'a line for the whole jaw');
+  assert.match(csv, /tıbbi cihaz/);
   // The CT and the drawn teeth are out of the way: what is under the pointer is the scan.
   const hit = await page.evaluate(() => {
     const scene = document.querySelector('[data-pane="3d"] [data-testid=pane3d] > div').voxaScene;

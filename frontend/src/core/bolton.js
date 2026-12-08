@@ -5,6 +5,8 @@
 //
 // Reference values: Bolton WA, Angle Orthodontist 1958.
 
+import { csvNumber, csvText } from './csv.js';
+
 const row = (from, to, quadrants) => quadrants.flatMap((q) => Array.from({ length: to - from + 1 }, (_, i) => q * 10 + from + i));
 
 export const GROUPS = {
@@ -84,16 +86,10 @@ export function automaticEnds(ends, proposals) {
 /**
  * The analysis as a table for a spreadsheet: a row per marked tooth, with the program's own
  * measurement beside it, then the ratios. `widths` and `automatic` are { [fdi]: mm }.
- * `text` holds the names; `decimal` is ',' where spreadsheets expect a comma, and then
- * the columns are separated by semicolons.
+ * `text` holds the names; `decimal` as in core/csv.js.
  */
 export function boltonCsv({ widths, automatic, text, decimal = '.' }) {
-  const separator = decimal === ',' ? ';' : ',';
-  const number = (value, places = 2) => (Number.isFinite(value) ? value.toFixed(places).replace('.', decimal) : '');
-  const cell = (value) => {
-    const s = String(value);
-    return s.includes(separator) || s.includes('"') ? `"${s.replace(/"/g, '""')}"` : s;
-  };
+  const number = csvNumber(decimal);
   const rows = [[text.tooth, text.width, text.automatic, text.changed]];
   for (const fdi of CHART_ORDER) {
     if (!(widths[fdi] > 0)) continue;
@@ -107,8 +103,7 @@ export function boltonCsv({ widths, automatic, text, decimal = '.' }) {
     rows.push([text[id], number(ratio, 1), `${number(mean, 1)} ± ${number(sd)}`, excess ? number(excess.mm, 1) : '', excess ? text[excess.jaw] : '']);
   }
   rows.push([], [text.note]);
-  // The mark at the start tells spreadsheets the letters are UTF-8.
-  return `\uFEFF${rows.map((row) => row.map(cell).join(separator)).join('\r\n')}\r\n`;
+  return csvText(rows, decimal);
 }
 
 /**

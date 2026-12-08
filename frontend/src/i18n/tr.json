@@ -553,6 +553,11 @@
     "typical": "Tipik (mm)",
     "within": "≤ {{band}} mm",
     "percent": "%{{value}}",
+    "saveTable": "Tabloyu kaydet (CSV)",
+    "jaw": "Çene",
+    "every": "Tüm kronlar",
+    "share": "≤ {{band}} mm (%)",
+    "meaning": "Yerleştirilen STL taramasının, diş bulucunun BT’de çizdiği dişlere uzaklığı. Fark: + ise tarama çizilen dişin dışında, − ise içinde.",
     "note": "Farklar yerleştirme hatasını da içerir. Yalnızca kronlar karşılaştırılır. Onaylı bir tıbbi cihaz değildir: kesitlerden kontrol edin.",
     "error": {
       "nothing": "Karşılaştırılacak ortak diş yüzeyi bulunamadı. Taramanın yerleştirmesini kontrol edin.",

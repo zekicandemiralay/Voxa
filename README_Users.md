@@ -162,6 +162,8 @@ Otomatik yerleştirme, kronları görünen bir **çene taraması** ister ve tara
 - Taramanın kronları, çizilen dişe uzaklığına göre renklenir: **yeşil** çok yakın, **sarı–kırmızı** tarama dişin dışında, **mavi** içinde, **gri** karşılaştırılmadı (ör. diş eti).
 - Tabloda her diş için fark (mm) ve yüzeyin ne kadarının 0,25 mm içinde kaldığı yazar.
 - Farklar yerleştirme hatasını da içerir; hangisinin doğru olduğunu tek başına söylemez. Büyük bir fark görürseniz yerleştirmeyi kesitlerden kontrol edin.
+- **Tabloyu kaydet (CSV)** karşılaştırılan çenelerin değerlerini Excel'de açılan bir dosyaya yazar; hasta notlarına ekleyebilirsiniz. Renkli görüntü için 3B görünümdeki kamera düğmesini kullanın.
+- Karşılaştırmanın kendisi saklanmaz. Dosya cihazda kayıtlıysa ve yerleştirmeyi kaydettiyseniz, yeniden açtığınızda **STL ile karşılaştır** düğmesine basmak yeter.
 
 ## Dışa aktarma
 
