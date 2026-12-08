@@ -92,6 +92,23 @@ test('loose scraps floating above the teeth change nothing', () => {
   assert.ok(b.region.subarray(plain.positions.length / 3).every((n) => n === 0), 'and the scraps none');
 });
 
+test('a strip of gum under the side of a crown is not taken for a tooth', () => {
+  for (const [name, molar] of [
+    ['upper', 26],
+    ['lower', 36],
+  ]) {
+    const jaw = makeJaw({ jaw: name, bands: [molar] });
+    const found = findToothRegions(jaw.positions, { jaw: name });
+    assert.deepEqual(Object.keys(found.teeth).map(Number).sort((a, b) => a - b), Object.keys(jaw.widths).map(Number).sort((a, b) => a - b));
+    const [from, to] = jaw.strips[0];
+    assert.ok(found.region.subarray(from, to).every((piece) => piece === 0), 'the strip is coloured as a tooth');
+    // The teeth keep their numbers and widths.
+    for (const fdi of Object.keys(jaw.widths)) {
+      assert.ok(Math.abs(toothWidth(found.teeth[fdi], found.up) - jaw.widths[fdi]) < 0.5, `${fdi}`);
+    }
+  }
+});
+
 test('a missing tooth leaves its number free', () => {
   const jaw = makeJaw({ jaw: 'upper', missing: [14, 26] });
   const found = findToothRegions(jaw.positions, { jaw: 'upper' });

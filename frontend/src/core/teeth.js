@@ -28,6 +28,8 @@ const CLEAR = 1.5; // mm between anything tooth-sized and where the gum starts
 const MAX_TEETH = 16;
 const MAX_PIECES = 48; // more bumps than this is not a scan of teeth
 const SUNKEN = 6; // mm below the other crowns' tips: a bulge of the gum, not a tooth
+const UNDER = 3; // mm lower than a crown right over or beside it ...
+const BURIED = 0.5; // ... for this share of a piece: it is gum under a crown
 const SCRAP = 40; // mm²: a loose piece smaller than this (and than 2 % of the scan) is noise
 const CELL = 0.1; // mm, the grid a crown's outline is drawn on
 const TRIM = 0.45; // mm: what is thinner than twice this is not part of a crown
@@ -418,6 +420,31 @@ function remember(found, piece, mark) {
   }
 }
 
+// Steps from a cell of the grid below to those within a millimetre of it.
+const AROUND = [-2, -1, 0, 1, 2].flatMap((x) => [-2, -1, 0, 1, 2].map((y) => x * 4096 + y));
+
+/**
+ * Which pieces lie mostly beneath another one, seen from the biting side. A band of gum
+ * under the side of a crown can come out tooth-sized; teeth in a row stand side by side.
+ */
+function buried(pieces, local) {
+  const maps = pieces.map((piece) => {
+    const heights = new Map(); // the highest point in each half-millimetre cell
+    for (const v of piece.vertices) {
+      const cell = (Math.round(local[v * 3] * 2) + 2048) * 4096 + Math.round(local[v * 3 + 1] * 2) + 2048;
+      if (!(heights.get(cell) >= local[v * 3 + 2])) heights.set(cell, local[v * 3 + 2]);
+    }
+    return heights;
+  });
+  return maps.map((heights, i) => {
+    let under = 0;
+    for (const [cell, height] of heights) {
+      if (maps.some((other, j) => j !== i && AROUND.some((step) => other.get(cell + step) > height + UNDER))) under++;
+    }
+    return under > BURIED * heights.size;
+  });
+}
+
 /**
  * The pieces that look like teeth. No one groove depth separates every tooth of a real
  * scan: a bridge a few points wide joins a tooth to its neighbour or to the gum. So the
@@ -476,11 +503,13 @@ function findTeeth(mesh, hollow, local, level) {
   const clear = gum.map((patch) => ({ vertices: patch.vertices.filter((v) => !near[v]) }));
 
   const tips = teeth.map((piece) => piece.top).sort((a, b) => a - b);
-  const standing = teeth.filter((piece) => piece.top >= tips[tips.length >> 1] - SUNKEN);
+  const under = teeth.length > MAX_PIECES ? [] : buried(teeth, local);
+  const standing = teeth.filter((piece, i) => piece.top >= tips[tips.length >> 1] - SUNKEN && !under[i]);
 
   return {
     teeth: standing.length > MAX_PIECES ? standing : standing.slice(0, MAX_TEETH),
-    gum: clear.some((patch) => patch.vertices.length) ? clear : gum,
+    // What lies under a crown is known to be gum: the crown must not grow into it.
+    gum: [...(clear.some((patch) => patch.vertices.length) ? clear : gum), ...teeth.filter((_, i) => under[i])],
   };
 }
 

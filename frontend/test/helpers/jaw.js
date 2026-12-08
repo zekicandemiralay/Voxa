@@ -18,9 +18,11 @@ const ARCH = (x) => -20 + 0.058 * x * x;
  * `flaps`: { [fdi]: mm } a thin ragged tongue sticking out of the tooth along the arch, away
  * from the middle line: what a scanner invents where it cannot see between teeth.
  * `debris`: numbers of teeth with a small loose scrap floating above them.
+ * `bands`: numbers of teeth with a strip of gum running along their cheek side, well below
+ * the biting surface and under the bulge of the crown, as a scanned cheek fold can lie.
  * @returns {{ positions: Float32Array, widths: {[fdi]: number}, centers: {[fdi]: number[]} }}
  */
-export function makeJaw({ jaw = 'upper', spacing = 0.25, missing = [], scale = 1, bridges = [], rotated = {}, flaps = {}, debris = [] } = {}) {
+export function makeJaw({ jaw = 'upper', spacing = 0.25, missing = [], scale = 1, bridges = [], rotated = {}, flaps = {}, debris = [], bands = [] } = {}) {
   // The arch as points evenly measured along it, middle line first.
   const curve = [{ x: 0, y: ARCH(0), s: 0 }];
   for (let x = 0.05; curve[curve.length - 1].s < 66; x += 0.05) {
@@ -149,5 +151,26 @@ export function makeJaw({ jaw = 'upper', spacing = 0.25, missing = [], scale = 1
     const points = [base, [base[0] + 1.8, base[1], base[2]], [base[0], base[1] + 1.8, base[2]], [base[0] + 0.4, base[1] + 0.4, base[2] + up * 1.5]];
     for (const [i, j, k] of [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]]) out.push(...points[i], ...points[j], ...points[k]);
   }
-  return { positions: Float32Array.from(out), widths, centers };
+  const strips = []; // where each band's corners start and end among all corners
+  for (const fdi of bands) {
+    const t = teeth[order.indexOf(fdi)];
+    const outward = (t.x * -t.ty + (t.y - 0) * t.tx > 0 ? 1 : -1) * (t.b - 1.2);
+    // along the tooth (u) and up its side (w), leaning a little outwards towards the bottom
+    const point = (u, w) => {
+      const v = outward + Math.sign(outward) * (1 - w / 3.5);
+      return [t.x + u * t.tx - v * t.ty, t.y + u * t.ty + v * t.tx, up * (w - 2.5)];
+    };
+    const from = out.length / 3;
+    const [columns, rows] = [48, 14];
+    for (let i = 0; i < columns; i++) {
+      for (let j = 0; j < rows; j++) {
+        const [u0, u1] = [-6 + (12 * i) / columns, -6 + (12 * (i + 1)) / columns];
+        const [w0, w1] = [(3.5 * j) / rows, (3.5 * (j + 1)) / rows];
+        out.push(...point(u0, w0), ...point(u1, w0), ...point(u1, w1));
+        out.push(...point(u0, w0), ...point(u1, w1), ...point(u0, w1));
+      }
+    }
+    strips.push([from, out.length / 3]);
+  }
+  return { positions: Float32Array.from(out), widths, centers, strips };
 }
