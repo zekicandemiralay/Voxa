@@ -65,16 +65,29 @@ jobs:
       - name: The real download and a real run
         if: runner.os == 'Windows'
         working-directory: desktop/src-tauri
-        run: cargo test -p voxa-teeth --release --target ${{ matrix.target }} --test real_model -- --ignored --nocapture
+        shell: bash
+        run: cargo test -p voxa-teeth --release --target ${{ matrix.target }} --test real_model -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/real.log"
 
       # Signed as the released app is: with the hardened runtime, which loads a library
       # that is not ours only because of entitlements.plist.
       - name: The real download and a real run, signed like the app
         if: runner.os == 'macOS'
         working-directory: desktop/src-tauri
+        shell: bash
         run: |
-          cargo test -p voxa-teeth --release --target ${{ matrix.target }} --test real_model --no-run
-          BIN=$(find target/${{ matrix.target }}/release/deps -name 'real_model-*' -type f -perm -u+x | head -n 1)
-          codesign --force --sign - --options runtime --entitlements entitlements.plist "$BIN"
-          codesign --display --verbose=2 --entitlements - "$BIN"
-          "$BIN" --ignored --nocapture
+          {
+            cargo test -p voxa-teeth --release --target ${{ matrix.target }} --test real_model --no-run
+            BIN=$(find target/${{ matrix.target }}/release/deps -name 'real_model-*' -type f -perm -u+x | head -n 1)
+            echo "test program: $BIN"
+            codesign --force --sign - --options runtime --entitlements entitlements.plist "$BIN"
+            codesign --display --verbose=2 "$BIN"
+            "$BIN" --ignored --nocapture
+          } 2>&1 | tee "$RUNNER_TEMP/real.log"
+
+      # The full log needs a signed-in account; an annotation does not.
+      - name: Say why it failed
+        if: failure()
+        shell: bash
+        run: |
+          [ -f "$RUNNER_TEMP/real.log" ] || exit 0
+          echo "::error title=Tooth finder run::$(tail -n 30 "$RUNNER_TEMP/real.log" | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
