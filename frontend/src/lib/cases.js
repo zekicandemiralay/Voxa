@@ -153,8 +153,9 @@ export async function deleteLocal(id) {
     emit('cases');
     return;
   }
-  await db.transaction('rw', db.cases, db.files, async () => {
+  await db.transaction('rw', db.cases, db.files, db.toothAi, async () => {
     await db.files.where('caseId').equals(id).delete();
+    await db.toothAi.where('caseId').equals(id).delete();
     await db.cases.delete(id);
   });
   emit('cases');
@@ -164,8 +165,9 @@ export async function deleteLocal(id) {
 export async function removeDownload(id) {
   const record = await db.cases.get(id);
   if (!record || record.sync !== 'cloud' || !record.uploaded) return;
-  await db.transaction('rw', db.cases, db.files, async () => {
+  await db.transaction('rw', db.cases, db.files, db.toothAi, async () => {
     await db.files.where('caseId').equals(id).delete();
+    await db.toothAi.where('caseId').equals(id).delete();
     await db.cases.put({ ...record, onDevice: false, infos: {} });
   });
   emit('cases');

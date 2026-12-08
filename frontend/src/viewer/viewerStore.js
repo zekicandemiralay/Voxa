@@ -39,6 +39,13 @@ const initial = () => ({
   jaws: null, // { seriesId, status: 'busy' | 'done' | 'failed', done?, total?, code?, result? }
   jawShow: { upper: true, lower: true, other: true },
   jawColors: 'detailed', // 'standard' | 'detailed'
+  leftPanel: null, // which panel is open over the 3D view: 'jaws' | 'toothAi'
+
+  // Teeth found in the CT on screen by the optional tooth finder (viewer/toothAi.js).
+  toothAi: null, // { seriesId, status: 'busy' | 'done' | 'failed', phase?, done?, total?, code?, list? }
+  toothAiView: 'teeth', // 'teeth' (alone) | 'both' (over the scan) | 'scan' (not drawn)
+  toothAiHidden: {}, // key -> true
+  toothAiNumbers: true,
 
   annotations: [],
   arch: null,
@@ -92,6 +99,9 @@ const useViewer = create((set, get) => ({
       invert: !!volume.meta.invert,
       slab: 0,
       jaws: null,
+      toothAi: null,
+      toothAiHidden: {},
+      toothAiView: 'teeth',
     });
   },
 

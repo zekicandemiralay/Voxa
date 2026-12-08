@@ -456,6 +456,7 @@ async function jawSeparation(browser, server, watch, downloads) {
   await h.wait('[data-testid=volume-view]');
   await h.click('[data-testid=layout-3d]');
   await h.wait('[data-pane="3d"] [data-testid=pane3d][data-ready=true]');
+  assert.equal(await page.$('[data-testid=ai-button]'), null, 'there is no tooth finder in a browser');
   await h.click('[data-testid=jaws-button]');
   await h.wait('[data-testid=jaws-panel][data-status=done]');
   await sleep(500);
@@ -518,6 +519,259 @@ async function jawSeparation(browser, server, watch, downloads) {
   const box = await page.$eval('[data-testid=jaws-panel]', (el) => el.getBoundingClientRect().toJSON());
   assert.ok(box.left >= 0 && box.right <= 390 && box.bottom <= 780, JSON.stringify(box));
   assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 390);
+  await context.close();
+}
+
+// ---- the optional tooth finder ----------------------------------------------
+
+/**
+ * Stands in for the desktop app's tooth finder (the real one is tested in
+ * desktop/src-tauri/teeth-ai). "Teeth" are whatever is dense, numbered by where it
+ * lies, in the same form as the network answers.
+ */
+function fakeToothFinder() {
+  const installed = () => localStorage.getItem('fake-teeth') === '1';
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let stop = false;
+  let busy = false;
+  const cancelled = () => Object.assign(new Error('stopped'), { code: 'cancelled' });
+  window.aiCalls = [];
+  window.__voxaTeethBridge = {
+    status: async () => ({ supported: true, installed: installed(), installedBytes: installed() ? 137e6 : 0, downloadBytes: 310e6, memoryBytes: 8 * 2 ** 30, freeBytes: 50 * 2 ** 30, cores: 12, busy: false }),
+    async install(onProgress) {
+      window.aiCalls.push('install');
+      stop = false;
+      for (let n = 1; n <= 10; n++) {
+        await sleep(80);
+        if (stop) throw cancelled();
+        onProgress({ phase: 'download', done: n * 31e6, total: 310e6 });
+      }
+      localStorage.setItem('fake-teeth', '1');
+    },
+    cancel: async () => {
+      stop = true;
+    },
+    remove: async () => localStorage.removeItem('fake-teeth'),
+    async run(image, [D, H, W], onProgress) {
+      // Like the engine: one run at a time, and a stop is only seen at the end of a block.
+      if (busy) throw Object.assign(new Error('at work'), { code: 'busy' });
+      busy = true;
+      window.aiCalls.push(`run ${D}x${H}x${W}`);
+      stop = false;
+      try {
+        for (let n = 1; n <= 8; n++) {
+          await sleep(window.aiBlockMs || 40);
+          if (stop) {
+            await sleep(window.aiStopMs || 0);
+            throw cancelled();
+          }
+          onProgress({ done: n, total: 8 });
+        }
+      } finally {
+        busy = false;
+      }
+      let height = 0;
+      let count = 0;
+      for (let s = 0, p = 0; s < D; s++) for (let a = 0; a < H * W; a++, p++) if (image[p] >= 1900) (height += s), count++;
+      const bite = height / count;
+      const out = new Uint8Array(image.length * 4);
+      for (let s = 0, p = 0; s < D; s++) {
+        for (let a = 0; a < H; a++) {
+          for (let r = 0; r < W; r++, p++) {
+            if (image[p] < 1900) continue;
+            // r runs towards the patient's right, in steps of 0.5 mm; the place is that of
+            // the nearest of the invented head's seven teeth (test/helpers/head.js).
+            const fromMiddle = r - (W - 1) / 2;
+            const side = Math.abs(fromMiddle) / 2;
+            const centres = [2.4, 7, 11.4, 15.2, 18.6, 22, 25.2];
+            const place = 1 + centres.reduce((best, x, n) => (Math.abs(side - x) < Math.abs(side - centres[best]) ? n : best), 0);
+            const quadrant = s > bite ? (fromMiddle > 0 ? 1 : 2) : fromMiddle > 0 ? 4 : 3;
+            out[p * 4] = (quadrant - 1) * 8 + place;
+            out[p * 4 + 1] = 255;
+          }
+        }
+      }
+      return out;
+    },
+  };
+}
+
+async function toothFinder(browser, server, watch, downloads) {
+  const archive = packHead();
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  watch(page);
+  await page.evaluateOnNewDocument(fakeToothFinder);
+  const cdp = await browser.target().createCDPSession();
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, browserContextId: context.id });
+  const h = helpers(page);
+  const status = (value) => h.wait(`[data-testid=ai-panel][data-status=${value}]`);
+  const calls = () => page.evaluate(() => window.aiCalls);
+  const rows = () =>
+    page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const open = indexedDB.open('voxa');
+          open.onsuccess = () => {
+            const count = open.result.transaction('toothAi').objectStore('toothAi').count();
+            count.onsuccess = () => {
+              open.result.close();
+              resolve(count.result);
+            };
+          };
+        })
+    );
+  // Which tooth the 3D view shows at a point of the scan, looking from the front.
+  const toothAt = (point) =>
+    page.evaluate((target) => {
+      const scene = document.querySelector('[data-pane="3d"] [data-testid=pane3d] > div').voxaScene;
+      const rect = scene.element.getBoundingClientRect();
+      const [x, y] = scene.project(target);
+      return scene.pick(rect.left + x, rect.top + y, { only: 'mesh' })?.path?.replace('tooth-ai:', '') ?? null;
+    }, point);
+  const open3d = async () => {
+    await h.wait('[data-testid=volume-view]');
+    await h.click('[data-testid=layout-3d]');
+    await h.wait('[data-pane="3d"] [data-testid=pane3d][data-ready=true]');
+  };
+
+  step('tooth finder: offered once, never downloaded unasked');
+  await page.goto(server.url, { waitUntil: 'networkidle0' });
+  await h.openFile(archive);
+  await h.click('[role=dialog] button[type=submit]');
+  await open3d();
+  await h.wait('[data-testid=ai-hint]');
+  await h.shot('40-ai-offer');
+  await h.click('[data-testid=ai-hint-no]');
+  assert.equal(await page.$('[data-testid=ai-hint]'), null);
+  assert.deepEqual(await calls(), []);
+  await page.reload({ waitUntil: 'networkidle0' });
+  await open3d();
+  await h.wait('[data-testid=ai-button]');
+  await sleep(500);
+  assert.equal(await page.$('[data-testid=ai-hint]'), null, 'asked a second time');
+
+  step('tooth finder: what it needs and where it comes from, before the download');
+  await h.click('[data-testid=ai-button]');
+  await status('absent');
+  await h.click('[data-testid=ai-about]');
+  await h.wait('[data-testid=ai-dialog]');
+  const dialog = await h.text('[data-testid=ai-dialog]');
+  for (const part of ['296 MB', '8 GB', '16 GB', '600 MB', 'Apache-2.0', 'CC BY-NC-SA', 'tıbbi cihaz değildir', 'GitHub']) assert.ok(dialog.includes(part), `the dialog does not mention ${part}`);
+  assert.equal(await h.attr('[data-testid=ai-computer-memory]', 'data-short'), 'recommended');
+  assert.equal(await h.attr('[data-testid=ai-computer-cores]', 'data-short'), '');
+  const button = await page.$eval('[data-testid=ai-download]', (el) => el.getBoundingClientRect().toJSON());
+  assert.ok(button.bottom <= 880 && button.top >= 0, 'the download button is out of sight');
+  await h.shot('41-ai-requirements');
+  assert.deepEqual(await calls(), [], 'reading about it downloads nothing');
+  await h.click('[data-testid=ai-download]');
+  await h.wait('[data-testid=ai-download-cancel]');
+  await h.click('[data-testid=ai-download-cancel]');
+  await h.wait('[data-testid=ai-download]');
+  await h.click('[data-testid=ai-download]');
+  await h.wait('[data-testid=ai-installed]');
+  await h.click('[role=dialog] button[aria-label=close]');
+  await status('ready');
+
+  step('tooth finder: teeth with their numbers, in the right places');
+  await h.click('[data-testid=ai-run]');
+  await status('done');
+  await sleep(700);
+  assert.match(await h.text('[data-testid=ai-count]'), /^28 diş bulundu/);
+  await h.shot('42-ai-teeth');
+  assert.equal(await toothAt([-2.4, HEAD.upperTooth[1], 4]), '11', 'upper right incisor');
+  assert.equal(await toothAt([2.4, HEAD.upperTooth[1], 4]), '21', 'upper left incisor');
+  assert.equal(await toothAt([-2.4, HEAD.lowerTooth[1], -4]), '41');
+  assert.ok(await page.$('[data-testid=ai-label-11]'));
+  assert.equal(await rows(), 1);
+
+  step('tooth finder: hiding a tooth, a row, the numbers; over the scan; saving');
+  await h.click('[data-testid=ai-tooth-11]');
+  await sleep(400);
+  assert.notEqual(await toothAt([-2.4, HEAD.upperTooth[1], 4]), '11');
+  assert.equal(await page.$('[data-testid=ai-label-11]'), null);
+  await h.click('[data-testid=ai-row-upper]');
+  await sleep(400);
+  assert.equal(await toothAt([2.4, HEAD.upperTooth[1], 4]), null);
+  assert.equal(await toothAt([-2.4, HEAD.lowerTooth[1], -4]), '41');
+  await h.click('[data-testid=ai-row-upper]');
+  await h.click('[data-testid=ai-numbers]');
+  await sleep(300);
+  assert.equal((await page.$$('[data-testid^=ai-label-]')).length, 0);
+  await h.click('[data-testid=ai-numbers]');
+  await h.click('[data-testid=ai-view-both]');
+  await sleep(600);
+  await h.shot('43-ai-on-scan');
+  await h.click('[data-testid=layout-quad]');
+  await sleep(700);
+  await h.shot('44-ai-outlines');
+  await h.click('[data-testid=layout-3d]');
+  await h.click('[data-testid=ai-save]');
+  const file = () => readdirSync(downloads).find((f) => f.endsWith('-teeth.stl'));
+  for (let i = 0; i < 100 && !file(); i++) await sleep(100);
+  await sleep(500);
+  const stl = readFileSync(join(downloads, file()));
+  assert.equal(stl.length, 84 + stl.readUInt32LE(80) * 50);
+  assert.ok(stl.readUInt32LE(80) > 1000);
+
+  step('tooth finder: found teeth are there again without running it again');
+  await page.reload({ waitUntil: 'networkidle0' });
+  await open3d();
+  await h.click('[data-testid=ai-button]');
+  await status('done');
+  assert.deepEqual(await calls(), []);
+  await h.click('[data-testid=ai-view-teeth]');
+  await sleep(600);
+  assert.equal(await toothAt([-2.4, HEAD.upperTooth[1], 4]), '11');
+
+  step('tooth finder: discarding, and stopping a run half way');
+  await h.click('[data-testid=ai-discard]');
+  await status('ready');
+  await sleep(300);
+  assert.equal(await rows(), 0);
+  await page.evaluate(() => (window.aiBlockMs = 600));
+  await h.click('[data-testid=ai-run]');
+  await h.wait('[data-testid=ai-cancel]');
+  await page.waitForFunction(() => window.aiCalls.some((c) => c.startsWith('run')), { timeout: 30000 });
+  await h.click('[data-testid=ai-cancel]');
+  await status('ready');
+  await sleep(800);
+  assert.equal(await h.attr('[data-testid=ai-panel]', 'data-status'), 'ready', 'a stopped run must not finish later');
+  assert.equal(await rows(), 0);
+
+  // Stopped and started again at once, while the network is still ending the first run.
+  await page.evaluate(() => (window.aiStopMs = 4000));
+  const runs = async () => (await calls()).filter((c) => c.startsWith('run')).length;
+  const before = await runs();
+  await h.click('[data-testid=ai-run]');
+  await page.waitForFunction((n) => window.aiCalls.filter((c) => c.startsWith('run')).length > n, { timeout: 30000 }, before);
+  await h.click('[data-testid=ai-cancel]');
+  await status('ready');
+  await h.click('[data-testid=ai-run]');
+  await page.waitForSelector('[data-testid=ai-panel][data-status=done], [data-testid=ai-panel][data-status=failed]', { timeout: 60000 });
+  assert.equal(await h.attr('[data-testid=ai-panel]', 'data-status'), 'done', 'running again right after stopping');
+  assert.equal((await runs()) - before, 2);
+  await h.click('[data-testid=ai-discard]');
+  await status('ready');
+
+  step('tooth finder: deleting the case deletes what was found; removing it in Settings');
+  await page.evaluate(() => (window.aiBlockMs = window.aiStopMs = 0));
+  await h.click('[data-testid=ai-run]');
+  await status('done');
+  assert.equal(await rows(), 1);
+  await page.goto(`${server.url}#/`, { waitUntil: 'networkidle0' });
+  await h.click('[data-case] .icon-btn');
+  await h.clickText('[role=menuitem]', 'Sil');
+  await h.click('[role=dialog] button[type=submit]');
+  await page.waitForFunction(() => !document.querySelector('[data-case]'), { timeout: 10000 });
+  await sleep(300);
+  assert.equal(await rows(), 0);
+  await page.goto(`${server.url}#/settings`, { waitUntil: 'networkidle0' });
+  await h.click('[data-testid=settings-ai-remove]');
+  await h.click('[role=dialog] button[type=submit]');
+  await page.waitForFunction(() => !document.querySelector('[data-testid=settings-ai-remove]'), { timeout: 10000 });
+  await h.wait('[data-testid=settings-ai-about]');
+  await h.shot('45-ai-settings');
   await context.close();
 }
 
@@ -821,6 +1075,7 @@ async function main() {
 
     await bolton(browser, server, watch);
     await jawSeparation(browser, server, watch, DOWNLOADS);
+    await toothFinder(browser, server, watch, DOWNLOADS);
 
     step('signed out, no request about any case ever left the device');
     assert.deepEqual([...new Set(server.log)], ['GET /api/auth/me']);

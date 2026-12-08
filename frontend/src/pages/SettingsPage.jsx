@@ -9,7 +9,9 @@ import { API_BASE } from '../lib/apiUrl';
 import { syncNow } from '../lib/sync';
 import { checkForUpdate, currentVersion, installUpdate } from '../lib/updateCheck';
 import { getPlatform } from '../lib/platform';
-import { toast } from '../components/ui';
+import { askConfirm, Progress, toast } from '../components/ui';
+import { teethBridge } from '../lib/teethAi';
+import useToothAi from '../store/toothAiStore';
 
 function Section({ title, children }) {
   return (
@@ -49,6 +51,51 @@ const Switch = ({ checked, onChange, label }) => (
     <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
   </button>
 );
+
+// The optional tooth finder: where it is downloaded and removed.
+function ToothFinder() {
+  const { t } = useTranslation();
+  const available = !!teethBridge();
+  const info = useToothAi((s) => s.info);
+  const download = useToothAi((s) => s.download);
+  const error = useToothAi((s) => s.error);
+  useEffect(() => {
+    if (available) useToothAi.getState().refresh();
+  }, [available]);
+
+  const remove = async () => {
+    if (await askConfirm(t('toothAi.removeAsk'), { confirmLabel: t('toothAi.remove') })) await useToothAi.getState().remove();
+  };
+  const status = !available ? 'toothAi.desktopOnly' : info && !info.supported ? 'toothAi.error.unsupported' : info?.installed ? 'toothAi.installed' : 'toothAi.short';
+
+  return (
+    <Section title={t('toothAi.settings')}>
+      <Row label={t('toothAi.title')} hint={t(status, { size: formatBytes(info?.installedBytes) })}>
+        {available && info?.supported && !download && (
+          <div className="flex gap-2">
+            <button type="button" className={info.installed ? 'btn' : 'btn-primary'} onClick={() => useToothAi.getState().open()} data-testid="settings-ai-about">
+              {info.installed ? t('toothAi.requirements') : t('toothAi.get', { size: formatBytes(info.downloadBytes) })}
+            </button>
+            {info.installed && (
+              <button type="button" className="btn" onClick={remove} data-testid="settings-ai-remove">
+                {t('toothAi.remove')}
+              </button>
+            )}
+          </div>
+        )}
+      </Row>
+      {download && (
+        <>
+          <Progress label={t(`toothAi.phase.${download.phase}`)} done={download.phase === 'download' ? download.done : 0} total={download.phase === 'download' ? download.total : 0} />
+          <button type="button" className="btn" onClick={() => useToothAi.getState().cancel()}>
+            {t('toothAi.stop')}
+          </button>
+        </>
+      )}
+      {error && <p className="text-xs text-red-300">{t(`toothAi.error.${error}`, { defaultValue: t('toothAi.error.failed') })}</p>}
+    </Section>
+  );
+}
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -114,6 +161,8 @@ export default function SettingsPage() {
               <Switch label={t('settings.smoothing')} checked={settings.smoothing} onChange={(smoothing) => settings.update({ smoothing })} />
             </Row>
           </Section>
+
+          <ToothFinder />
 
           <Section title={t('settings.account')}>
             {user ? (

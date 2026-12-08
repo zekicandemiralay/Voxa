@@ -1,0 +1,21 @@
+[package]
+name = "voxa-teeth"
+version = "1.0.0"
+description = "Voxa's optional tooth finder: downloads a trained model and runs it on this computer"
+edition = "2021"
+
+[dependencies]
+# The engine (ONNX Runtime) is not linked into the app: it is part of the optional
+# download and is loaded from there. api-23 = ONNX Runtime 1.23.
+ort = { version = "=2.0.0-rc.12", default-features = false, features = ["std", "load-dynamic", "api-23"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "system-proxy"] }
+tokio = { version = "1", features = ["time"] }
+sha2 = "0.11"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+flate2 = "1"
+tar = "0.4"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros"] }

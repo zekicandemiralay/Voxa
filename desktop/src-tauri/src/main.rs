@@ -11,6 +11,9 @@ use tauri_plugin_fs::FsExt;
 mod quarc_sso;
 mod quarc_sso_shared;
 
+// The optional tooth finder for CT scans (teeth-ai/).
+mod teeth;
+
 // "Open with Voxa": files double-clicked, chosen with "Open with…", dropped on the app's icon or given on
 // the command line. Each file is added to the fs plugin's scope (just that file) and the page is told with
 // `window.__voxaOpenFiles` + a 'voxa-open-files' event (frontend/src/lib/openWith.js).
@@ -96,8 +99,14 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             quarc_sso::quarc_sso_peek,
             quarc_sso::quarc_sso_sync,
-            quarc_sso::quarc_sso_open_store
+            quarc_sso::quarc_sso_open_store,
+            teeth::teeth_status,
+            teeth::teeth_install,
+            teeth::teeth_cancel,
+            teeth::teeth_remove,
+            teeth::teeth_run
         ])
+        .manage(teeth::Job::default())
         .manage(Pending(Mutex::new(Queue::default())))
         .on_page_load(|webview, payload| {
             if webview.label() != "main" {
@@ -113,6 +122,7 @@ fn main() {
             }
         })
         .setup(|app| {
+            teeth::sweep(app.handle());
             open_files(app.handle(), files_from_args(std::env::args()));
             Ok(())
         })

@@ -1,6 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
+    "macOS": {
+      "entitlements": "entitlements.plist"
+    },
     "fileAssociations": [
       { "ext": ["dcm", "dicom"], "name": "DICOM image", "description": "DICOM image", "mimeType": "application/dicom", "role": "Viewer" },
       { "ext": ["stl"], "name": "STL model", "description": "STL 3D model", "mimeType": "model/stl", "role": "Viewer", "rank": "Alternate" },

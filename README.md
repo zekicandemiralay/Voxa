@@ -19,16 +19,38 @@ A DICOM and STL viewer for **Windows, macOS, Android and the web**: CT/MR/CBCT s
 | Dental | panoramic along an automatic or hand-drawn jaw arch, with cross-sections |
 | Jaws in a CT | separate the upper and lower jaw: show either, colour the teeth, save one jaw as STL. Automatic, from density and position |
 | Teeth on jaw scans | one colour and FDI number per tooth; Bolton anterior and overall ratios from an upper and a lower STL. Found from shape; every tooth can be checked one by one and its ends dragged; widths and ratios save as a CSV table |
+| Teeth in a dental CT | *optional download, Windows and macOS:* each tooth with its roots and FDI number, shown in 3D and outlined on the slices, saved as STL. See [The optional tooth finder](#the-optional-tooth-finder) |
 | Surface scans | view STL; place a scan on the CT by matching points, fine-tune, see its outline on the slices; export the placed STL |
 | 2D series | X-ray, ultrasound clips and other image series |
 | Measuring | distance, angle, area with mean value, point value; saved with the case |
 | Exporting | pictures of any view; the CT surface as STL |
 
-Jaw separation and tooth finding are geometric rules, not trained recognition. Crowded, missing or broken teeth, metal and coarse meshes can defeat them: check what they show.
+Jaw separation and tooth finding on jaw scans are geometric rules, not trained recognition. Crowded, missing or broken teeth, metal and coarse meshes can defeat them. The optional CT tooth finder is a trained model, and can be wrong too. Check what any of them shows.
+
+## The optional tooth finder
+
+A trained model that finds every tooth in a dental cone-beam CT, in the Windows and macOS apps. It is **not part of the app**: the 3D view of a CT offers it once, a window says what it needs and under which terms it comes, and nothing is fetched until you press Download. **Settings** removes it again.
+
+| | Minimum | Recommended |
+|---|---|---|
+| System | Windows 10/11 64-bit, or macOS 12+ | same |
+| Memory | 8 GB | 16 GB |
+| Processor | 4 cores | 6 cores or more |
+| Free disk | 600 MB | 1 GB |
+| Time per scan | a few minutes | about a minute |
+
+No graphics card is needed. On Windows the engine needs the Microsoft Visual C++ Redistributable (x64), which most computers already have.
+
+- **What is downloaded**, once, from the authors' own GitHub releases, each file checked against a fixed SHA-256: the weights of [TotalSegmentator](https://github.com/wasserth/TotalSegmentator)'s `teeth` task and Microsoft's [ONNX Runtime](https://github.com/microsoft/onnxruntime). About 310 MB on Windows and 240 MB on a Mac; about 140 MB stays on disk.
+- **Privacy:** it runs on your computer. No scan, name or result is sent anywhere, and what it finds is kept on that device only, never synced.
+- **What was checked:** on one cone-beam CT it gave the same 28 teeth as the authors' own tool (per-tooth overlap 99.9 % or more), in about a minute with 2.7 GB of memory on a 6-core laptop processor. That shows Voxa runs the model faithfully, not how often the model is right. Crowns, bridges and implants have only been tried on invented data.
+- **Terms:** TotalSegmentator lists this task as free for any use (Apache-2.0). It was trained on the [ToothFairy3](https://toothfairy3.grand-challenge.org/dataset/) data; the German Cancer Research Center publishes [another model trained on that data](https://huggingface.co/MIC-DKFZ/nnUNet_toothfairy3) for non-commercial use only (CC BY-NC-SA 4.0). Clear it with the authors before commercial use. Voxa does not redistribute the weights.
+
+Credit: J. Wasserthal et al., *TotalSegmentator*, Radiology: Artificial Intelligence, 2023; F. Isensee et al., *nnU-Net*, Nature Methods, 2021.
 
 ## Accounts and your data
 
-- **Everything works with no account.** The installed apps contact no Quarc server until someone signs in. (The "check for updates" button asks GitHub.)
+- **Everything works with no account.** The installed apps contact no Quarc server until someone signs in. (The "check for updates" button asks GitHub, and the tooth finder is downloaded from GitHub if you ask for it.)
 - For every file you open you choose: **keep on this device**, **also upload to my server** (needs sign-in), or **just view** (gone when the app closes).
 - A file kept on the device is never sent anywhere, signed in or not.
 - Signing in uses the shared Quarc account (`quarc-auth`) and adds backup and sync between your devices. Measurements made on two devices are merged.
@@ -39,7 +61,7 @@ Jaw separation and tooth finding are geometric rules, not trained recognition. C
 |---|---|
 | [frontend/](frontend/) | React + Vite app: the whole viewer. `src/core/` is plain JavaScript (parsing, volume, panoramic, alignment, STL) with unit tests |
 | [backend/](backend/) | Express + SQLite: stores only the cases a signed-in person chose to upload |
-| [desktop/](desktop/) | Tauri 2 shell for Windows and macOS |
+| [desktop/](desktop/) | Tauri 2 shell for Windows and macOS; [desktop/src-tauri/teeth-ai/](desktop/src-tauri/teeth-ai/) downloads and runs the optional tooth finder |
 | [mobile/](mobile/) | Capacitor 6 shell for Android |
 | [e2e/](e2e/) | Browser tests on invented data |
 | [logo/](logo/) | Logo source |
@@ -63,6 +85,9 @@ Tests:
 npm test --prefix frontend
 npm test --prefix backend
 npm run build --prefix frontend && npm ci --prefix e2e && npm test --prefix e2e && npm run sync --prefix e2e
+
+# the tooth finder (needs Rust); add "-- --ignored" for the real 300 MB download and a run
+cd desktop/src-tauri && cargo test -p voxa-teeth --release
 ```
 
 Desktop and Android builds carry their own copy of the interface:

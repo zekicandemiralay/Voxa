@@ -14,6 +14,11 @@
     },
     "allow-quarc-sso-peek",
     "allow-quarc-sso-sync",
-    "allow-quarc-sso-open-store"
+    "allow-quarc-sso-open-store",
+    "allow-teeth-status",
+    "allow-teeth-install",
+    "allow-teeth-cancel",
+    "allow-teeth-remove",
+    "allow-teeth-run"
   ]
 }

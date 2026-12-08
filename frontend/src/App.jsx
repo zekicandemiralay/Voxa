@@ -6,6 +6,7 @@ import { startSyncLoop } from './lib/sync';
 import { Overlays, Spinner } from './components/ui';
 import ImportFlow from './components/ImportFlow';
 import RequiredUpdateGate from './components/RequiredUpdateGate';
+import ToothAiDialog from './components/ToothAiDialog';
 import Library from './pages/Library';
 import Login from './pages/Login';
 import SettingsPage from './pages/SettingsPage';
@@ -74,6 +75,7 @@ export default function App() {
         </Routes>
       </Suspense>
       <ImportFlow />
+      <ToothAiDialog />
       <IncomingFiles />
       <BackButton />
       <Overlays />

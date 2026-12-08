@@ -36,8 +36,8 @@ jobs:
               '| macOS (Intel) | `*_x64.dmg` |',
             ];
             const body = [
-              'DICOM ve STL görüntüleyici: kesitler, 3B, diş panoramiği, yüzey taramaları, Bolton analizi, üst ve alt çeneyi ayırma. RAR/ZIP arşivlerini doğrudan açar.',
-              'A DICOM and STL viewer: slices, 3D, dental panoramic, surface scans, Bolton analysis, upper and lower jaw separation. Opens RAR/ZIP archives directly.',
+              'DICOM ve STL görüntüleyici: kesitler, 3B, diş panoramiği, yüzey taramaları, Bolton analizi, üst ve alt çeneyi ayırma, isteğe bağlı indirmeyle diş BT\'sinde her dişi bulma (Windows, macOS). RAR/ZIP arşivlerini doğrudan açar.',
+              'A DICOM and STL viewer: slices, 3D, dental panoramic, surface scans, Bolton analysis, upper and lower jaw separation, and with an optional download every tooth of a dental CT (Windows, macOS). Opens RAR/ZIP archives directly.',
               '',
               ...(news ? [news, ''] : []),
               ...table,

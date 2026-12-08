@@ -408,5 +408,113 @@
       "memory": "Bu tarama cihazın belleği için çok büyük.",
       "failed": "Çeneler ayrılamadı."
     }
+  },
+  "toothAi": {
+    "button": "Dişler",
+    "title": "Diş bulucu (isteğe bağlı)",
+    "settings": "Diş bulucu",
+    "ask": "Bu BT'deki her dişi numarasıyla ayrı ayrı görmek ister misiniz? Bunun için indirebileceğiniz isteğe bağlı bir model gerekir.",
+    "more": "Ayrıntıları göster",
+    "no": "Hayır, teşekkürler",
+    "short": "İsteğe bağlı bir model, diş BT'sindeki her dişi ayrı ayrı bulur. Bir kez indirilir ve bu bilgisayarda çalışır.",
+    "ready": "Her dişi numarasıyla bulur. Yaklaşık bir dakika sürer ve yaklaşık 3 GB bellek kullanır.",
+    "get": "İndir ({{size}})",
+    "requirements": "Gereksinimler ve ayrıntılar",
+    "run": "Dişleri bul",
+    "patience": "Bu sırada taramaya bakmaya devam edebilirsiniz.",
+    "phase": {
+      "prepare": "Dişlerin olduğu bölge bulunuyor…",
+      "run": "Model çalışıyor…",
+      "draw": "Dişler çiziliyor…",
+      "download": "İndiriliyor…",
+      "unpack": "Açılıyor ve doğrulanıyor…"
+    },
+    "found_one": "{{count}} diş bulundu",
+    "found_other": "{{count}} diş bulundu",
+    "notFound": "bulunamadı",
+    "view": {
+      "label": "Gösterim",
+      "teeth": "Dişler",
+      "both": "Taramayla",
+      "scan": "Tarama"
+    },
+    "numbers": "Diş numaraları",
+    "save": "STL kaydet",
+    "discard": "Sonucu sil",
+    "check": "Bir yapay zekâ modeli bulmuştur: her dişi kesitlerden kontrol edin. Onaylı bir tıbbi cihaz değildir.",
+    "kind": {
+      "bridge": "Köprü",
+      "crown": "Kron",
+      "implant": "İmplant"
+    },
+    "what": "Diş BT'sindeki (konik ışınlı, CBCT için yapılmıştır) her dişi kökleriyle birlikte ayrı ayrı bulur ve FDI numarasını verir; kronları, köprüleri ve implantları da gösterir. Her dişi açıp kapatabilir, kesitlerde sınırını görebilir ve STL olarak kaydedebilirsiniz.",
+    "needs": "Gereksinimler",
+    "minimum": "En az",
+    "recommended": "Önerilen",
+    "requirement": {
+      "system": {
+        "name": "Sistem",
+        "minimum": "Windows 10/11 (64 bit) veya macOS 12+",
+        "recommended": "Aynı"
+      },
+      "memory": {
+        "name": "Bellek (RAM)",
+        "minimum": "8 GB",
+        "recommended": "16 GB"
+      },
+      "processor": {
+        "name": "İşlemci",
+        "minimum": "4 çekirdek",
+        "recommended": "6 çekirdek veya üzeri"
+      },
+      "disk": {
+        "name": "Disk",
+        "minimum": "600 MB boş alan",
+        "recommended": "1 GB boş alan"
+      },
+      "time": {
+        "name": "Tarama başına süre",
+        "minimum": "Birkaç dakika",
+        "recommended": "Yaklaşık bir dakika"
+      }
+    },
+    "noteWindows": "Windows'ta motor, çoğu bilgisayarda zaten bulunan Microsoft Visual C++ Yeniden Dağıtılabilir Paketi'ni (x64) gerektirir. Ekran kartı gerekmez.",
+    "noteMac": "Apple Silicon ve Intel Mac'lerde çalışır. Ekran kartı gerekmez.",
+    "yours": "Bu bilgisayar",
+    "computer": {
+      "memory": "Bellek",
+      "cores": "İşlemci iş parçacığı",
+      "space": "Boş disk alanı",
+      "below": {
+        "minimum": "en az değerin altında",
+        "recommended": "önerilenin altında"
+      }
+    },
+    "downloadTitle": "İndirme",
+    "download": "Tek seferlik {{size}} indirilir: eğitilmiş model, yazarlarının GitHub'daki yayınından; Microsoft'un ONNX Runtime motoru da GitHub'dan. Bilgisayarda yaklaşık 140 MB yer kaplar; Ayarlar'dan istediğiniz zaman kaldırabilirsiniz.",
+    "privacy": "Tamamen bu bilgisayarda çalışır. Hiçbir tarama, isim veya sonuç hiçbir yere gönderilmez; indirme, GitHub'dan sıradan bir dosya indirmesidir.",
+    "termsTitle": "Kaynağı ve kullanım koşulları",
+    "terms": "Model, onu her türlü kullanıma açık (Apache-2.0) olarak listeleyen TotalSegmentator projesinin (J. Wasserthal ve ark.) parçasıdır. ToothFairy3 veri kümesiyle eğitilmiştir. Aynı veriyle eğitilip Alman Kanser Araştırma Merkezi (MIC-DKFZ) tarafından yayımlanan başka bir model için ise o modelin ve verinin yalnızca ticari olmayan kullanıma açık olduğu (CC BY-NC-SA 4.0) belirtilmektedir. Ticari kullanım düşünüyorsanız önce yazarlarla netleştirin. Voxa modeli dağıtmaz; model yazarlarından indirilir.",
+    "disclaimer": "Voxa onaylı bir tıbbi cihaz değildir. Model konik ışınlı (CBCT) diş taramalarıyla eğitilmiştir ve yanılabilir: eksik diş, yanlış numara, yanlış sınır. Güvenmeden önce her dişi kesitlerden kontrol edin.",
+    "stop": "İndirmeyi durdur",
+    "background": "Arka planda devam et",
+    "later": "Şimdi değil",
+    "installed": "Kurulu ({{size}})",
+    "remove": "Kaldır",
+    "removeAsk": "Diş bulucu bu bilgisayardan kaldırılsın mı? Daha sonra yeniden indirebilirsiniz. Önceden bulunan sonuçlar kalır.",
+    "desktopOnly": "Windows ve macOS uygulamalarında kullanılabilir.",
+    "error": {
+      "network": "İndirilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.",
+      "disk": "Diske yazılamadı. Boş alan olduğundan emin olup tekrar deneyin.",
+      "corrupt": "İndirilen dosya beklenenle uyuşmuyor. Tekrar deneyin.",
+      "memory": "Bellek yetmedi. Diğer programları kapatıp tekrar deneyin.",
+      "engine": "Model çalıştırılamadı. Windows'ta Microsoft Visual C++ Yeniden Dağıtılabilir Paketi'ni (x64) kurmanız gerekebilir.",
+      "too-large": "Bu taramada dişlerin olduğu bölge model için çok büyük.",
+      "no-teeth": "Bu taramada diş bulunamadı.",
+      "unsupported": "Bu bilgisayarda desteklenmiyor.",
+      "busy": "Başka bir işlem sürüyor. Bitince tekrar deneyin.",
+      "not-installed": "Model kurulu değil.",
+      "failed": "Bir şeyler ters gitti. Tekrar deneyin."
+    }
   }
 }

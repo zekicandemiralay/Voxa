@@ -6,6 +6,7 @@
 //   2. the opaque meshes on screen
 //   3. the volume, stopping at the mesh depth
 //   4. see-through meshes and markers
+//   5. meshes that show through the scan (teeth found inside it)
 import * as THREE from 'three';
 import { TrackballControls } from 'three/examples/jsm/controls/TrackballControls.js';
 import { smoothNormals } from '../core/mesh';
@@ -30,6 +31,7 @@ const MESH_VIEWS = { ...VIEWS, top: { from: [0, 0, 1], up: [0, 1, 0] }, bottom: 
 
 const OPAQUE = 1;
 const CLEAR = 2;
+const ON_TOP = 3;
 
 export function createScene(container, { touch = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -125,7 +127,7 @@ export function createScene(container, { touch = false } = {}) {
 
   function bounds() {
     const box = new THREE.Box3();
-    if (volumeView) {
+    if (volumeView && volumeView.mesh.visible) {
       volumeView.mesh.updateMatrixWorld(true);
       box.union(volumeView.box.clone().applyMatrix4(volumeView.mesh.matrixWorld));
     }
@@ -335,7 +337,7 @@ export function createScene(container, { touch = false } = {}) {
     return !parts.shown[labels[i + dims[0] * (j + dims[1] * k)] & PART];
   }
 
-  /** list: [{ path, positions, color, colors?, opacity, visible, matrix? }]; colors = RGB bytes per corner */
+  /** list: [{ path, positions, color, colors?, opacity, visible, matrix?, onTop? }]; colors = RGB bytes per corner */
   function setMeshes(list) {
     const wanted = new Set(list.map((m) => m.path));
     for (const [path, entry] of meshes) {
@@ -377,7 +379,7 @@ export function createScene(container, { touch = false } = {}) {
       object.material.transparent = clear;
       object.material.depthWrite = !clear;
       object.material.needsUpdate = true;
-      object.layers.set(clear ? CLEAR : OPAQUE);
+      object.layers.set(item.onTop ? ON_TOP : clear ? CLEAR : OPAQUE);
       object.visible = item.visible !== false;
       if (item.matrix) object.matrix.fromArray(item.matrix);
       else object.matrix.identity();
@@ -429,7 +431,7 @@ export function createScene(container, { touch = false } = {}) {
     // Markers keep the same size on screen at any zoom.
     for (const sprite of markers.children) sprite.scale.setScalar(((camera.top - camera.bottom) / camera.zoom) * (22 / height));
 
-    const opaque = [...meshes.values()].some((m) => m.object.visible && !m.object.material.transparent);
+    const opaque = [...meshes.values()].some((m) => m.object.visible && m.object.layers.isEnabled(OPAQUE));
     const showVolume = !!volumeView && volumeView.mesh.visible;
 
     if (showVolume && opaque) {
@@ -467,6 +469,12 @@ export function createScene(container, { touch = false } = {}) {
 
     camera.layers.set(CLEAR);
     renderer.render(scene, camera);
+    // Over the scan, but still hiding each other properly.
+    if ([...meshes.values()].some((m) => m.object.visible && m.object.layers.isEnabled(ON_TOP))) {
+      renderer.clearDepth();
+      camera.layers.set(ON_TOP);
+      renderer.render(scene, camera);
+    }
     camera.layers.enableAll();
   }
 

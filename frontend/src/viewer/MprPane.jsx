@@ -10,6 +10,7 @@ import { renderGray } from '../core/window';
 import { angleDeg, ellipseStats, formatMm } from '../core/measure';
 import { distance } from '../core/vec';
 import { intersectPlane, transformPositions } from '../core/mesh';
+import { shownTeeth } from './toothAi';
 
 const AXIS = { axial: 2, coronal: 1, sagittal: 0 };
 // The two other planes show up as lines in this one: [vertical line, horizontal line].
@@ -42,6 +43,9 @@ export default function MprPane({ plane, onDouble, onPick, markers }) {
   const meshes = useViewer((s) => s.meshes);
   const transforms = useViewer((s) => s.transforms);
   const seriesId = useViewer((s) => s.seriesId);
+  const toothAi = useViewer((s) => s.toothAi);
+  const toothAiView = useViewer((s) => s.toothAiView);
+  const toothAiHidden = useViewer((s) => s.toothAiHidden);
   const tool = onPick ? 'navigate' : storeTool;
 
   const info = volume.planeInfo(plane);
@@ -109,32 +113,42 @@ export default function MprPane({ plane, onDouble, onPick, markers }) {
     useViewer.getState().set({ cross: volume.sliceToVoxel(plane, Math.round(u), Math.round(v), index) });
   };
 
-  // Where each aligned scan cuts this slice.
+  // The outline of each tooth of the optional tooth finder, to check it against the scan.
+  const teeth = useMemo(
+    () => (onPick ? [] : shownTeeth(useViewer.getState())),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [!onPick, toothAi, toothAiView, toothAiHidden, seriesId]
+  );
+
+  // Where each aligned scan, and each tooth, cuts this slice.
   const contours = useMemo(() => {
     const axis = AXIS[plane];
     const normal = volume._inverse[axis];
     const offset = index + normal[0] * volume.origin[0] + normal[1] * volume.origin[1] + normal[2] * volume.origin[2];
     const out = [];
-    for (const [path, mesh] of Object.entries(meshes)) {
-      const matrix = transforms[path]?.matrix;
-      if (!matrix || !mesh.visible || !mesh.positions) continue;
-      const key = `${path}|${index}|${matrix.join(',')}`;
+    const outline = (key, positions, color) => {
       let segments = contourCache.current.get(key);
       if (!segments) {
-        const cut = intersectPlane(meshInWorld(mesh.positions, matrix), normal, offset);
+        const cut = intersectPlane(positions(), normal, offset);
         segments = new Float32Array((cut.length / 3) * 2);
         for (let i = 0, o = 0; i < cut.length; i += 3) {
           const [u, v] = volume.voxelToSlice(plane, volume.worldToVoxel([cut[i], cut[i + 1], cut[i + 2]]));
           segments[o++] = u;
           segments[o++] = v;
         }
-        if (contourCache.current.size > 40) contourCache.current.clear();
+        if (contourCache.current.size > 300) contourCache.current.clear();
         contourCache.current.set(key, segments);
       }
-      out.push({ color: mesh.lineColor || mesh.color, segments });
+      out.push({ color, segments });
+    };
+    for (const [path, mesh] of Object.entries(meshes)) {
+      const matrix = transforms[path]?.matrix;
+      if (!matrix || !mesh.visible || !mesh.positions) continue;
+      outline(`${path}|${plane}|${index}|${matrix.join(',')}`, () => meshInWorld(mesh.positions, matrix), mesh.lineColor || mesh.color);
     }
+    for (const item of teeth) outline(`${seriesId}|${item.key}|${item.positions.length}|${plane}|${index}`, () => item.positions, item.color);
     return out;
-  }, [volume, plane, index, meshes, transforms]);
+  }, [volume, plane, index, meshes, transforms, teeth, seriesId]);
 
   const overlay = (ctx, g) => {
     for (const { color, segments } of contours) {

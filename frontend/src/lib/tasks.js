@@ -49,6 +49,16 @@ export async function runTeeth(positions, { jaw, flip }, options) {
 
 const parts = ({ dims, spacing, origin, axes, data, meta }) => ({ dims, spacing, origin, axes, data, meta });
 
+/**
+ * One surface per tooth, from the network's answer ({ answer, dims }) or from grids
+ * made from it before ({ parts }). grid = { start, step } of core/toothAi.js regionImage.
+ */
+export async function runToothSurfaces(volume, { grid, answer, dims, parts: known }, options) {
+  const geometry = { dims: volume.dims, spacing: volume.spacing, origin: volume.origin, axes: volume.axes };
+  const result = await run(VolumeWorker, { type: 'toothAi', volume: geometry, grid, answer, dims, parts: known }, options);
+  return { parts: result.parts, surfaces: result.surfaces };
+}
+
 /** `only` = { separation, parts } keeps just those parts of a separated scan. */
 export async function runSurface(volume, iso, downsample, { only, ...options } = {}) {
   const { positions } = await run(VolumeWorker, { type: 'surface', volume: parts(volume), iso, downsample, only }, options);

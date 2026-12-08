@@ -184,8 +184,9 @@ async function pull(userId) {
     if (remote.deleted) {
       // Deleted on another device: remove our copy too, unless it was already made local-only.
       if (local && local.sync === 'cloud' && local.ownerId === userId) {
-        await db.transaction('rw', db.cases, db.files, async () => {
+        await db.transaction('rw', db.cases, db.files, db.toothAi, async () => {
           await db.files.where('caseId').equals(remote.id).delete();
+          await db.toothAi.where('caseId').equals(remote.id).delete();
           await db.cases.delete(remote.id);
         });
       }
@@ -276,9 +277,10 @@ export async function removeFromServer(id) {
 
 /** Deletes a synced case everywhere. Works offline: the server is told later. */
 export async function deleteEverywhere(id, userId) {
-  await db.transaction('rw', db.cases, db.files, db.pending, async () => {
+  await db.transaction('rw', db.cases, db.files, db.toothAi, db.pending, async () => {
     await db.pending.put({ id, userId });
     await db.files.where('caseId').equals(id).delete();
+    await db.toothAi.where('caseId').equals(id).delete();
     await db.cases.delete(id);
   });
   emit('cases');

@@ -1,11 +1,13 @@
 // The heavy work, off the main thread: decoding and stacking a volume, turning it
-// into a surface, separating the jaws, and finding the teeth on a scan.
+// into a surface, separating the jaws, finding the teeth on a scan, and drawing the
+// teeth the optional tooth finder found in a CT.
 import { installEngines } from './engines';
 import { loadVolume } from '../core/dicom/series';
 import { analyse } from '../core/window';
 import { isosurface } from '../core/mesh';
 import { findToothRegions } from '../core/teeth';
 import { onlyParts, separateJaws } from '../core/jaws';
+import { decodeTeeth, smoothSurface, toothSurface } from '../core/toothAi';
 import { Volume } from '../core/volume';
 
 installEngines();
@@ -44,6 +46,16 @@ self.onmessage = async ({ data }) => {
         onProgress: (done, total) => self.postMessage({ type: 'progress', done, total }),
       });
       self.postMessage({ type: 'done', separation }, [separation.labels.buffer]);
+    } else if (data.type === 'toothAi') {
+      // The geometry of the scan without its values.
+      const volume = new Volume({ ...data.volume, data: new Uint8Array(0) });
+      const parts = data.parts || decodeTeeth(data.answer, data.dims);
+      const surfaces = parts.map((part, n) => {
+        const positions = smoothSurface(toothSurface(part, data.grid, volume));
+        self.postMessage({ type: 'progress', done: n + 1, total: parts.length });
+        return positions;
+      });
+      self.postMessage({ type: 'done', parts, surfaces }, surfaces.map((s) => s.buffer));
     } else if (data.type === 'teeth') {
       const found = findToothRegions(data.positions, { jaw: data.jaw, flip: data.flip });
       self.postMessage({ type: 'done', found }, [found.region.buffer]);

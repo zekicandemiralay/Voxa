@@ -79,6 +79,33 @@ Konik ışınlı BT'lerde (diş tomografisi) yoğunluk değerleri cihazdan cihaz
 
 Ayırma yoğunluk ve konuma göre yapılır; anatomiyi tanımaz. Ağızda metal varsa ya da dişler sıkıca kapalıysa yanlış olabilir. Çekimde iki diş dizisi birden yoksa yapılamaz. Elle düzeltme yoktur: sonucu kesitlerle karşılaştırın.
 
+## Diş: BT'de her dişi tek tek bulmak (isteğe bağlı)
+
+Windows ve Mac uygulamalarında. Uygulamayla birlikte gelmez: isterseniz indirirsiniz. Eğitilmiş bir model, diş tomografisindeki (konik ışınlı BT) her dişi kökleriyle birlikte bulur ve FDI numarasını verir; kron, köprü ve implant görürse onları da gösterir.
+
+**İndirmek:** BT'nin 3B görünümünde sol üstteki **Dişler** düğmesine basın (ilk seferinde Voxa kendisi de bir kez sorar). **Gereksinimler ve ayrıntılar** ne ineceğini, bilgisayarınızın yeterli olup olmadığını ve kullanım koşullarını gösterir. **İndir**'e basmadan hiçbir şey inmez. İndirme bir kereliktir (yaklaşık 230–300 MB), bilgisayarda yaklaşık 140 MB yer kaplar.
+
+| | En az | Önerilen |
+|---|---|---|
+| Sistem | Windows 10/11 (64 bit) veya macOS 12+ | aynı |
+| Bellek (RAM) | 8 GB | 16 GB |
+| İşlemci | 4 çekirdek | 6 çekirdek veya üzeri |
+| Boş disk alanı | 600 MB | 1 GB |
+| Tarama başına süre | birkaç dakika | yaklaşık bir dakika |
+
+Ekran kartı gerekmez.
+
+**Kullanmak:** **Dişleri bul** düğmesine basın. Bu sırada taramaya bakmaya devam edebilirsiniz. Bittiğinde:
+
+- Diş şemasında bir numaraya dokunmak o dişi gizler ya da gösterir; **Üst çene** / **Alt çene** yazısı bütün sırayı.
+- **Dişler** yalnızca dişleri, **Taramayla** dişleri taramanın üstünde, **Tarama** yalnızca taramayı gösterir.
+- Kesit görüntülerinde her dişin sınırı kendi renginde çizilir.
+- **STL kaydet** o an açık olan dişleri dışa aktarır. Tek diş açıksa yalnızca o diş kaydedilir.
+- Sonuç bu cihazda dosyayla birlikte saklanır, hiçbir zaman yüklenmez; **Sonucu sil** siler.
+- Modeli bilgisayardan kaldırmak için: **Ayarlar → Diş bulucu → Kaldır**.
+
+**Her dişi kesitlerden kontrol edin.** Model yanılabilir: eksik diş, yanlış numara, yanlış sınır. Konik ışınlı diş taramaları için yapılmıştır. Ticari kullanım düşünüyorsanız uygulamadaki kullanım koşullarını okuyun.
+
 ## Diş taraması (STL): renklendirme ve Bolton analizi
 
 Diş taraması açtığınızda Voxa dişleri **biçimlerinden** kendisi bulur.
@@ -122,7 +149,7 @@ Dışa aktarılan dosyalar da hasta bilgisidir; kiminle paylaştığınıza dikk
 
 ## Gizlilik
 
-- Hesapsız kullanımda dosyalarınız cihazınızdan çıkmaz; uygulama Quarc sunucusuna bağlanmaz. ("Güncelleme ara" düğmesi yalnızca GitHub'a bakar.)
+- Hesapsız kullanımda dosyalarınız cihazınızdan çıkmaz; uygulama Quarc sunucusuna bağlanmaz. ("Güncelleme ara" düğmesi yalnızca GitHub'a bakar. İsteğe bağlı diş bulucuyu indirirseniz dosyaları GitHub'dan iner; hiçbir tarama gönderilmez.)
 - "Bu cihazda sakla" dediğiniz dosya, giriş yapmış olsanız da gönderilmez.
 - **Hasta bilgilerini gizle** (göz simgesi) ad, numara ve doğum tarihini ekrandan kaldırır. Görüntünün **içine yazılmış** yazıları ya da belge ve fotoğrafları gizlemez.
 - Uygulamayı silerseniz cihazda saklanan dosyalar da silinir. Hesapsız kullanımda **yedek yoktur**: asıl dosyalarınızı ayrıca saklayın.

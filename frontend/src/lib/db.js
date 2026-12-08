@@ -10,3 +10,8 @@ db.version(1).stores({
   // Deletions of synced cases made while offline, still to be sent.
   pending: 'id',
 });
+
+// The teeth the optional tooth finder found in a CT (lib/toothCache.js). Only here.
+db.version(2).stores({
+  toothAi: '[caseId+seriesId], caseId',
+});

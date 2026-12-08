@@ -1,0 +1,80 @@
+name: Tooth finder
+
+# The optional tooth finder runs native code, so it is tried on every kind of computer it
+# is offered on, with the real download. Only when something of it changes: that download
+# is about 300 MB each time.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/src-tauri/**'
+      - '.github/workflows/tooth-finder.yml'
+  pull_request:
+    paths:
+      - 'desktop/src-tauri/**'
+      - '.github/workflows/tooth-finder.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows
+            target: x86_64-pc-windows-msvc
+          - os: macos-latest
+            label: macOS (Apple Silicon)
+            target: aarch64-apple-darwin
+          - os: macos-latest
+            label: macOS (Intel, under Rosetta)
+            target: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Rosetta
+        if: matrix.target == 'x86_64-apple-darwin'
+        run: softwareupdate --install-rosetta --agree-to-license || true
+
+      - name: The app compiles (with an empty page in place of the interface)
+        working-directory: desktop/src-tauri
+        shell: bash
+        run: |
+          mkdir -p ../dist
+          echo '<!doctype html>' > ../dist/index.html
+          cargo check --target ${{ matrix.target }}
+
+      - name: Tests
+        working-directory: desktop/src-tauri
+        run: cargo test -p voxa-teeth --release --target ${{ matrix.target }}
+
+      - name: The real download and a real run
+        if: runner.os == 'Windows'
+        working-directory: desktop/src-tauri
+        run: cargo test -p voxa-teeth --release --target ${{ matrix.target }} --test real_model -- --ignored --nocapture
+
+      # Signed as the released app is: with the hardened runtime, which loads a library
+      # that is not ours only because of entitlements.plist.
+      - name: The real download and a real run, signed like the app
+        if: runner.os == 'macOS'
+        working-directory: desktop/src-tauri
+        run: |
+          cargo test -p voxa-teeth --release --target ${{ matrix.target }} --test real_model --no-run
+          BIN=$(find target/${{ matrix.target }}/release/deps -name 'real_model-*' -type f -perm -u+x | head -n 1)
+          codesign --force --sign - --options runtime --entitlements entitlements.plist "$BIN"
+          codesign --display --verbose=2 --entitlements - "$BIN"
+          "$BIN" --ignored --nocapture

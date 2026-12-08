@@ -7,6 +7,8 @@ import useSettings from '../store/settingsStore';
 import { createScene } from './scene3d';
 import { presetsFor3d, rendering } from './presets3d';
 import JawControls from './JawControls';
+import ToothAiControls from './ToothAiControls';
+import { shownTeeth } from './toothAi';
 import DragHandle from './DragHandle';
 import { drawnParts } from './jaws';
 import { Spinner, Menu, MenuItem, toast } from '../components/ui';
@@ -63,6 +65,17 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
   const annotations = useViewer((s) => s.annotations);
   const resetCount = useViewer((s) => s.resetCount);
   const separation = useViewer((s) => (s.jaws?.seriesId === s.seriesId ? s.jaws?.result : null));
+  // The teeth of the optional tooth finder: alone, over the scan, or not drawn.
+  const toothAi = useViewer((s) => s.toothAi);
+  const toothAiView = useViewer((s) => s.toothAiView);
+  const toothAiHidden = useViewer((s) => s.toothAiHidden);
+  const toothAiNumbers = useViewer((s) => s.toothAiNumbers);
+  const teeth = useMemo(
+    () => (showVolume && !onPick ? shownTeeth(useViewer.getState()) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showVolume, !onPick, toothAi, toothAiView, toothAiHidden, seriesId]
+  );
+  const teethAlone = showVolume && !onPick && toothAiView === 'teeth' && toothAi?.seriesId === seriesId && !!toothAi?.list;
   const jawShow = useViewer((s) => s.jawShow);
   const jawColors = useViewer((s) => s.jawColors);
   const storeTool = useViewer((s) => s.tool);
@@ -73,12 +86,14 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
   const measuring = tool === 'distance' || tool === 'angle';
 
   const list = useMemo(
-    () =>
-      meshPaths
+    () => [
+      ...meshPaths
         .filter((path) => meshes[path]?.positions && (!showVolume || transforms[path]?.matrix))
         .map((path) => ({ path, ...meshes[path], matrix: placed ? transforms[path]?.matrix : null, colors: colors?.[path], ...(solo ? { visible: path === solo } : {}) })),
+      ...teeth.map((item) => ({ path: `tooth-ai:${item.key}`, positions: item.positions, color: item.color, onTop: !teethAlone })),
+    ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [meshPaths.join('\n'), meshes, transforms, placed, showVolume, colors, solo]
+    [meshPaths.join('\n'), meshes, transforms, placed, showVolume, colors, solo, teeth, teethAlone]
   );
   const loadingMeshes = meshPaths.some((path) => !meshes[path]);
 
@@ -129,8 +144,8 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
   }, [volume, stats, showVolume, quality]);
 
   useEffect(() => {
-    if (scene.current && showVolume && volume) scene.current.setRendering(rendering(volume.meta, stats, render));
-  }, [render, volume, stats, showVolume, preparing]);
+    if (scene.current && showVolume && volume) scene.current.setRendering({ ...rendering(volume.meta, stats, render), ...(teethAlone ? { visible: false } : {}) });
+  }, [render, volume, stats, showVolume, preparing, teethAlone]);
 
   useEffect(() => {
     if (scene.current && showVolume) scene.current.setParts(separation || null, drawnParts(jawShow, jawColors));
@@ -139,6 +154,14 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
   useEffect(() => {
     scene.current?.setMeshes(list);
   }, [list]);
+
+  // Teeth on their own are framed on their own; the scan again when it comes back.
+  const framedTeeth = useRef(false);
+  useEffect(() => {
+    if (!scene.current || framedTeeth.current === teethAlone || preparing) return;
+    framedTeeth.current = teethAlone;
+    scene.current.refit();
+  }, [teethAlone, list, preparing]);
 
   // After the effect above, so the framing takes in what is now visible.
   useEffect(() => {
@@ -170,7 +193,7 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
     scene.current?.reset();
     if (showVolume) {
       const state = useViewer.getState();
-      state.set({ render: { ...state.render, shift: 0, density: undefined, clip: [[0, 1], [0, 1], [0, 1]] }, jawShow: { upper: true, lower: true, other: true } });
+      state.set({ render: { ...state.render, shift: 0, density: undefined, clip: [[0, 1], [0, 1], [0, 1]] }, jawShow: { upper: true, lower: true, other: true }, toothAiHidden: {} });
     }
   }, [resetCount, showVolume, setPlacing]);
 
@@ -278,6 +301,19 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
       })}
 
       {api &&
+        toothAiNumbers &&
+        teeth
+          .filter((item) => item.kind === 'tooth')
+          .map((item) => {
+            const [x, y] = api.project(item.label);
+            return (
+              <span key={item.key} className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-md border border-black/60 bg-black/65 px-1 text-[10px] font-bold leading-4 text-white" style={{ left: x, top: y }} data-testid={`ai-label-${item.key}`}>
+                {item.key}
+              </span>
+            );
+          })}
+
+      {api &&
         labels?.filter(towards).map((label) => {
           const [x, y] = api.project(label.point);
           return (
@@ -321,7 +357,7 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
 
       {toolbar && !failed && (
         <div className="absolute right-2 top-2 flex flex-col items-end gap-1.5">
-          {showVolume && volume && (
+          {showVolume && volume && !teethAlone && (
             <select className="field-sm" value={render.preset} onChange={(e) => set({ preset: e.target.value, shift: 0 })} aria-label={t('viewer.render')}>
               {presets.map((id) => (
                 <option key={id} value={id}>
@@ -365,9 +401,15 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
         </div>
       )}
 
-      {toolbar && !onPick && showVolume && volume?.meta.modality === 'CT' && !failed && !preparing && <JawControls />}
+      {toolbar && !onPick && showVolume && volume?.meta.modality === 'CT' && !failed && !preparing && (
+        // Only its buttons and panels take the pointer, not the space around them.
+        <div className="pointer-events-none absolute left-2 top-2 flex max-h-[calc(100%-1rem)] max-w-[calc(100%-1rem)] flex-col items-start gap-1.5 [&>*]:pointer-events-auto">
+          <JawControls />
+          <ToothAiControls />
+        </div>
+      )}
 
-      {toolbar && showVolume && volume && !failed && (
+      {toolbar && showVolume && volume && !failed && !teethAlone && (
         <div className="absolute bottom-2 right-2 w-48 max-w-[55%] space-y-1 rounded-lg bg-black/55 p-2 text-[11px] text-slate-300">
           <label className="block">
             {t(render.preset === 'mip' ? 'viewer.brightness' : 'viewer.threshold')}

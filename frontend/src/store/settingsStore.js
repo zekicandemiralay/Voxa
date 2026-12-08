@@ -8,6 +8,7 @@ const DEFAULTS = {
   quality3d: 'auto', // 'auto' | 'low' | 'high'
   hidePatient: false,
   smoothing: true, // interpolate pixels when zoomed
+  toothHintSeen: false, // whether the optional tooth finder has been offered
 };
 
 function load() {

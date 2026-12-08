@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- The optional tooth finder loads Microsoft's ONNX Runtime library, downloaded when
+       the person asks for it and checked against a fixed SHA-256 (teeth-ai/src/pack.rs).
+       It is not signed by us, which macOS would otherwise refuse. -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>

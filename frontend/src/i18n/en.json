@@ -408,5 +408,113 @@
       "memory": "This scan is too large for this device’s memory.",
       "failed": "The jaws could not be separated."
     }
+  },
+  "toothAi": {
+    "button": "Teeth",
+    "title": "Tooth finder (optional)",
+    "settings": "Tooth finder",
+    "ask": "See every tooth of this CT separately, with its number? It needs an optional model that you can download.",
+    "more": "Tell me more",
+    "no": "No, thanks",
+    "short": "An optional model finds each tooth in a dental CT. It is downloaded once and runs on this computer.",
+    "ready": "Finds each tooth with its number. Takes about a minute and uses about 3 GB of memory.",
+    "get": "Download ({{size}})",
+    "requirements": "Requirements and details",
+    "run": "Find the teeth",
+    "patience": "You can keep looking at the scan meanwhile.",
+    "phase": {
+      "prepare": "Finding the region with the teeth…",
+      "run": "The model is working…",
+      "draw": "Drawing the teeth…",
+      "download": "Downloading…",
+      "unpack": "Unpacking and checking…"
+    },
+    "found_one": "{{count}} tooth found",
+    "found_other": "{{count}} teeth found",
+    "notFound": "not found",
+    "view": {
+      "label": "What to show",
+      "teeth": "Teeth",
+      "both": "On the scan",
+      "scan": "Scan"
+    },
+    "numbers": "Tooth numbers",
+    "save": "Save as STL",
+    "discard": "Discard",
+    "check": "Found by an AI model: check every tooth against the slices. Not a certified medical device.",
+    "kind": {
+      "bridge": "Bridge",
+      "crown": "Crown",
+      "implant": "Implant"
+    },
+    "what": "Finds each tooth of a dental CT (made for cone-beam, CBCT) separately, roots included, and gives it its FDI number; crowns, bridges and implants are shown too. You can show or hide each tooth, see its outline on the slices and save it as STL.",
+    "needs": "What it needs",
+    "minimum": "Minimum",
+    "recommended": "Recommended",
+    "requirement": {
+      "system": {
+        "name": "System",
+        "minimum": "Windows 10/11 (64-bit) or macOS 12+",
+        "recommended": "The same"
+      },
+      "memory": {
+        "name": "Memory (RAM)",
+        "minimum": "8 GB",
+        "recommended": "16 GB"
+      },
+      "processor": {
+        "name": "Processor",
+        "minimum": "4 cores",
+        "recommended": "6 cores or more"
+      },
+      "disk": {
+        "name": "Disk",
+        "minimum": "600 MB free",
+        "recommended": "1 GB free"
+      },
+      "time": {
+        "name": "Time per scan",
+        "minimum": "A few minutes",
+        "recommended": "About a minute"
+      }
+    },
+    "noteWindows": "On Windows the engine needs the Microsoft Visual C++ Redistributable (x64), which most computers already have. No graphics card is needed.",
+    "noteMac": "Runs on Apple Silicon and Intel Macs. No graphics card is needed.",
+    "yours": "This computer",
+    "computer": {
+      "memory": "Memory",
+      "cores": "Processor threads",
+      "space": "Free disk space",
+      "below": {
+        "minimum": "below the minimum",
+        "recommended": "below the recommendation"
+      }
+    },
+    "downloadTitle": "Download",
+    "download": "A one-time download of {{size}}: the trained model from its authors' release on GitHub, and Microsoft's ONNX Runtime engine, also from GitHub. About 140 MB stays on this computer; you can remove it in Settings at any time.",
+    "privacy": "It runs entirely on this computer. No scan, name or result is sent anywhere; the download is an ordinary file download from GitHub.",
+    "termsTitle": "Where it comes from, and terms",
+    "terms": "The model is part of TotalSegmentator (J. Wasserthal and others), which lists it as free for any use (Apache-2.0). It was trained on the ToothFairy3 dataset. For another model trained on the same data, published by the German Cancer Research Center (MIC-DKFZ), that model and the data are stated to be for non-commercial use only (CC BY-NC-SA 4.0). If you mean to use it commercially, clarify this with the authors first. Voxa does not distribute the model; it is downloaded from its authors.",
+    "disclaimer": "Voxa is not a certified medical device. The model was trained on cone-beam (CBCT) dental scans and can be wrong: a missing tooth, a wrong number, a wrong edge. Check every tooth against the slices before relying on it.",
+    "stop": "Stop the download",
+    "background": "Continue in the background",
+    "later": "Not now",
+    "installed": "Installed ({{size}})",
+    "remove": "Remove",
+    "removeAsk": "Remove the tooth finder from this computer? You can download it again later. Results already found stay.",
+    "desktopOnly": "Available in the Windows and macOS apps.",
+    "error": {
+      "network": "The download did not work. Check your internet connection and try again.",
+      "disk": "Could not write to the disk. Make sure there is free space and try again.",
+      "corrupt": "The downloaded file is not what was expected. Try again.",
+      "memory": "Not enough memory. Close other programs and try again.",
+      "engine": "The model could not be run. On Windows you may need to install the Microsoft Visual C++ Redistributable (x64).",
+      "too-large": "The region with the teeth in this scan is too large for the model.",
+      "no-teeth": "No teeth were found in this scan.",
+      "unsupported": "Not supported on this computer.",
+      "busy": "Something else is still running. Try again when it is done.",
+      "not-installed": "The model is not installed.",
+      "failed": "Something went wrong. Try again."
+    }
   }
 }

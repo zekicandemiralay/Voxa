@@ -13,16 +13,16 @@ export default function JawControls() {
   const jaws = useViewer((s) => (s.jaws?.seriesId === s.seriesId ? s.jaws : null));
   const show = useViewer((s) => s.jawShow);
   const colors = useViewer((s) => s.jawColors);
-  const [open, setOpen] = useState(false);
+  const open = useViewer((s) => s.leftPanel === 'jaws');
   const [saving, setSaving] = useState(false);
 
   const toggle = () => {
-    setOpen((v) => !v);
+    useViewer.getState().set({ leftPanel: open ? null : 'jaws' });
     if (!open && !jaws) separate();
   };
 
   return (
-    <div className="absolute left-2 top-2 flex max-h-[calc(100%-1rem)] flex-col items-start gap-1.5">
+    <>
       <button type="button" className={`chip shrink-0 ${open ? 'chip-on' : ''}`} onClick={toggle} title={t('jaws.title')} data-testid="jaws-button">
         <SplitSquareVertical size={14} /> {t('jaws.short')}
       </button>
@@ -70,6 +70,6 @@ export default function JawControls() {
         </div>
       )}
       {saving && <ExportSurface part={show.upper && !show.lower ? 'upper' : 'lower'} onClose={() => setSaving(false)} />}
-    </div>
+    </>
   );
 }
