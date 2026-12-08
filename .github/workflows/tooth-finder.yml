@@ -76,9 +76,11 @@ jobs:
         shell: bash
         run: |
           {
-            cargo test -p voxa-teeth --release --target ${{ matrix.target }} --test real_model --no-run
-            BIN=$(find target/${{ matrix.target }}/release/deps -name 'real_model-*' -type f -perm -u+x | head -n 1)
+            # Ask cargo where it put the test program: that place differs between versions.
+            BIN=$(cargo test -p voxa-teeth --release --target ${{ matrix.target }} --test real_model --no-run --message-format=json \
+              | jq -r 'select(.reason == "compiler-artifact" and .target.name == "real_model" and .executable != null) | .executable')
             echo "test program: $BIN"
+            test -x "$BIN"
             codesign --force --sign - --options runtime --entitlements entitlements.plist "$BIN"
             codesign --display --verbose=2 "$BIN"
             "$BIN" --ignored --nocapture
