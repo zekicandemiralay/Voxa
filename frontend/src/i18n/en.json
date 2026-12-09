@@ -480,6 +480,8 @@
     "fold": "Make the panel smaller",
     "unfold": "Open the panel",
     "numbers": "Tooth numbers",
+    "through": "Always show teeth in front",
+    "throughHint": "Off: what is nearer is what you see, so bone or skin in front of a tooth hides it. On: teeth show through the scan.",
     "edges": "Fit edges to the CT",
     "edgesHint": "The border of each tooth is fine-tuned on the CT itself. Untick to see what the model drew.",
     "save": "Save as STL",

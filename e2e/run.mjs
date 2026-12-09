@@ -956,6 +956,25 @@ async function toothFinder(browser, server, watch, downloads) {
   await h.click('[data-testid=ai-view-both]');
   await sleep(600);
   await h.shot('43-ai-on-scan');
+  // Over the scan, a tooth behind what is nearer is hidden, and so is its number; the
+  // choice to show teeth in front of everything brings them all back.
+  const numbersShown = () => page.$$eval('[data-testid^=ai-label-]', (list) => list.length);
+  const lookFrom = (name) => page.evaluate((view) => document.querySelector('[data-testid=pane3d] > div').voxaScene.setView(view), name);
+  const fromFront = await numbersShown();
+  await lookFrom('back');
+  await sleep(700);
+  const fromBack = await numbersShown();
+  await h.shot('43b-ai-from-behind');
+  await h.click('[data-testid=ai-through]');
+  await sleep(700);
+  const through = await numbersShown();
+  await h.shot('43c-ai-through');
+  assert.equal(through, fromFront, 'showing teeth in front of the scan leaves a number out');
+  assert.ok(fromBack > 0 && fromBack < through, `from behind ${fromBack} of ${through} numbers are shown: the scan hides some teeth`);
+  await h.click('[data-testid=ai-through]');
+  await lookFrom('front');
+  await sleep(500);
+  assert.equal(await numbersShown(), fromFront);
   await h.click('[data-testid=layout-quad]');
   await sleep(700);
   await h.shot('44-ai-outlines');

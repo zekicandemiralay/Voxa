@@ -73,6 +73,7 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
   const toothAiView = useViewer((s) => s.toothAiView);
   const toothAiHidden = useViewer((s) => s.toothAiHidden);
   const toothAiNumbers = useViewer((s) => s.toothAiNumbers);
+  const toothAiThrough = useViewer((s) => s.toothAiThrough);
   // Placed scans coloured by their distance from those teeth, while that panel is open.
   const found = useViewer(currentCompare);
   const leftPanel = useViewer((s) => s.leftPanel);
@@ -90,6 +91,10 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
     const judged = new Set(comparedJaw.teeth.map((tooth) => tooth.fdi));
     return (toothAi?.list || []).filter((item) => item.kind === 'tooth' && judged.has(item.fdi));
   }, [teeth, comparedJaw, toothAi]);
+  // With the teeth drawn over the scan, the number of a tooth that the scan hides is left off.
+  const toCheck = useRef([]);
+  const behindScan = useRef(new Set());
+  toCheck.current = showVolume && !onPick && !compare && !teethAlone && !toothAiThrough ? numbered.map((item) => ({ key: item.key, path: `tooth-ai:${item.key}`, point: item.label })) : [];
   const jawShow = useViewer((s) => s.jawShow);
   const jawColors = useViewer((s) => s.jawColors);
   const storeTool = useViewer((s) => s.tool);
@@ -112,10 +117,11 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
           ...(solo ? { visible: path === solo } : {}),
           ...(comparedJaw ? { visible: path === comparedJaw.path, opacity: 1, colors: path === comparedJaw.path ? comparedJaw.colors : null } : {}),
         })),
-      ...teeth.map((item) => ({ path: `tooth-ai:${item.key}`, positions: item.positions, color: item.color, onTop: !teethAlone })),
+      // Over the scan they hide behind whatever of it is nearer, unless asked to show through.
+      ...teeth.map((item) => ({ path: `tooth-ai:${item.key}`, positions: item.positions, color: item.color, onTop: !teethAlone && toothAiThrough })),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [meshPaths.join('\n'), meshes, transforms, placed, showVolume, colors, shapes, solo, teeth, teethAlone, comparedJaw]
+    [meshPaths.join('\n'), meshes, transforms, placed, showVolume, colors, shapes, solo, teeth, teethAlone, comparedJaw, toothAiThrough]
   );
   const loadingMeshes = meshPaths.some((path) => !meshes[path]);
 
@@ -130,13 +136,34 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
     }
     scene.current = api;
     holder.current.voxaScene = api; // lets the end-to-end test aim at real anatomy
-    api.onRender = () => setFrame((n) => (n + 1) % 1_000_000);
+    // Which numbers the scan hides takes a moment to work out: not after every frame of a
+    // turn, but a little after each one, and the labels follow when the answer changes.
+    let timer = 0;
+    let last = 0;
+    const refresh = () => {
+      timer = 0;
+      if (api.isMoving()) {
+        timer = setTimeout(refresh, 200); // after the turn, so that it stays smooth
+        return;
+      }
+      last = performance.now();
+      const next = toCheck.current.length ? api.hiddenBehindScan(toCheck.current) : new Set();
+      const now = behindScan.current;
+      if (next.size === now.size && [...next].every((key) => now.has(key))) return;
+      behindScan.current = next;
+      setFrame((n) => (n + 1) % 1_000_000);
+    };
+    api.onRender = () => {
+      setFrame((n) => (n + 1) % 1_000_000);
+      if (!timer && (toCheck.current.length || behindScan.current.size)) timer = setTimeout(refresh, Math.max(20, 150 - (performance.now() - last)));
+    };
     const lost = (e) => {
       e.preventDefault();
       setFailed(true);
     };
     api.element.addEventListener('webglcontextlost', lost);
     return () => {
+      clearTimeout(timer);
       api.element.removeEventListener('webglcontextlost', lost);
       scene.current = null;
       api.dispose();
@@ -345,6 +372,7 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
       {api &&
         toothAiNumbers &&
         numbered
+          .filter((item) => !toCheck.current.length || !behindScan.current.has(item.key))
           .map((item) => {
             const [x, y] = api.project(item.label);
             return (

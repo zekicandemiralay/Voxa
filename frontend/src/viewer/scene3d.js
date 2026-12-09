@@ -33,6 +33,9 @@ const MESH_VIEWS = { ...VIEWS, top: { from: [0, 0, 1], up: [0, 1, 0] }, bottom: 
 const OPAQUE = 1;
 const CLEAR = 2;
 const ON_TOP = 3;
+// A surface drawn on the edge of the scan it came from wins over the scan's own surface
+// within this many millimetres (the teeth found in a CT lie on its edges to about this).
+export const MESH_BIAS = 0.4;
 
 export function createScene(container, { touch = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -323,6 +326,7 @@ export function createScene(container, { touch = false } = {}) {
         clipMin: { value: new THREE.Vector3(0, 0, 0) },
         clipMax: { value: new THREE.Vector3(1, 1, 1) },
         stepLength: { value: 1 },
+        meshBias: { value: MESH_BIAS },
         referenceStep: { value: Math.min(...small.spacing) },
         mode: { value: 0 },
         threshold: { value: 0.3 },
@@ -626,6 +630,50 @@ export function createScene(container, { touch = false } = {}) {
     return (clientX, clientY) => rayAt(clientX, clientY).intersectObject(part, false)[0]?.point.toArray() || null;
   }
 
+  /** The scan's value at a world point, or null where it is cut away or hidden. */
+  function scanValue(world, clip) {
+    const volume = volumeView.small;
+    const [i, j, k] = volume.worldToVoxel(world);
+    const inClip = [i, j, k].every((c, a) => (c + 0.5) / volume.dims[a] >= clip[a][0] && (c + 0.5) / volume.dims[a] <= clip[a][1]);
+    return inClip && !hidden([i, j, k]) ? volume.sample(i, j, k) : null;
+  }
+
+  /**
+   * Which of these surfaces are out of sight because the scan's own surface is in front of
+   * them, as the picture draws it. `items`: [{ key, path, point }], `point` anywhere inside
+   * the surface (a tooth's number is written inside its crown). Only when the scan is drawn
+   * as a surface: a see-through scan hides nothing.
+   */
+  function hiddenBehindScan(items) {
+    const out = new Set();
+    const settings = volumeView?.settings;
+    if (!volumeView || !volumeView.mesh.visible || !settings || settings.mode !== 'surface') return out;
+    const clip = settings.clip || [[0, 1], [0, 1], [0, 1]];
+    const direction = camera.getWorldDirection(new THREE.Vector3());
+    const step = Math.max(0.5, Math.min(...volumeView.small.spacing));
+    for (const { key, path, point } of items) {
+      const entry = meshes.get(path);
+      if (!entry?.object.visible) continue;
+      entry.object.updateMatrixWorld(true);
+      // Where the surface first shows along the line of sight through that point.
+      const behind = new THREE.Vector3(...point);
+      const ray = new THREE.Raycaster(behind.clone().addScaledVector(direction, -radius * 4), direction);
+      ray.layers.enableAll();
+      const hit = ray.intersectObject(entry.object, false)[0];
+      if (!hit) continue;
+      const end = hit.distance - MESH_BIAS - 0.1;
+      const origin = ray.ray.origin;
+      for (let t = Math.max(0, hit.distance - radius * 2.6); t < end; t += step) {
+        const v = scanValue([origin.x + direction.x * t, origin.y + direction.y * t, origin.z + direction.z * t], clip);
+        if (v !== null && v >= settings.iso) {
+          out.add(key);
+          break;
+        }
+      }
+    }
+    return out;
+  }
+
   /** The first surface under a screen position, as a world point, or null. */
   function pick(clientX, clientY, { only } = {}) {
     const raycaster = rayAt(clientX, clientY);
@@ -651,9 +699,7 @@ export function createScene(container, { touch = false } = {}) {
       let previous = 0;
       for (let t = 0; t < reach; t += step) {
         const world = [origin[0] + direction[0] * t, origin[1] + direction[1] * t, origin[2] + direction[2] * t];
-        const [i, j, k] = volume.worldToVoxel(world);
-        const inClip = [i, j, k].every((c, a) => (c + 0.5) / volume.dims[a] >= clip[a][0] && (c + 0.5) / volume.dims[a] <= clip[a][1]);
-        const v = inClip && !hidden([i, j, k]) ? volume.sample(i, j, k) : null;
+        const v = scanValue(world, clip);
         if (v === null) {
           previous = t;
           continue;
@@ -741,7 +787,10 @@ export function createScene(container, { touch = false } = {}) {
     reset,
     refit,
     zoomBy,
+    /** Whether the view is being turned, moved or zoomed right now. */
+    isMoving: () => interacting,
     pick,
+    hiddenBehindScan,
     pickerNear,
     project,
     facing,

@@ -100,7 +100,7 @@ Ekran kartı gerekmez.
 **Kullanmak:** **Dişleri bul** düğmesine basın. Bu sırada taramaya bakmaya devam edebilirsiniz. Bittiğinde:
 
 - Diş şemasında bir numaraya dokunmak o dişi gizler ya da gösterir; **Üst çene** / **Alt çene** yazısı bütün sırayı.
-- **Yalnız dişler**, **BT ile** (dişler BT'nin üstünde) ve **Yalnız BT** neyin görüneceğini seçer.
+- **Yalnız dişler**, **BT ile** ve **Yalnız BT** neyin görüneceğini seçer. **BT ile** görünümde önde olan görünür: kemik ya da cilt bir dişin önündeyse dişi (ve numarasını) örter. **Dişler hep önde görünsün** işaretlenirse dişler taramanın içinden de görünür.
 - Panel modelin önünü kapatıyorsa sağ üstündeki okla tek satıra küçültün; dişler ve renkler ekranda kalır.
 - Kesit görüntülerinde her dişin sınırı kendi renginde çizilir.
 - **Kenarları BT'ye oturt** (ince kesitli taramalarda görünür ve işaretlidir): modelin çizdiği sınır, taramanın kendisinde görünen kenara en çok 0,6 mm kaydırılır. Kaplama, köprü ve implantlar modelin çizdiği gibi kalır. İşareti kaldırırsanız modelin kendi çizimini görürsünüz; kesitlerden ikisini karşılaştırabilirsiniz.

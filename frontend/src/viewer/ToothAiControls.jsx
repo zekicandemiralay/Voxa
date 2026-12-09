@@ -102,6 +102,7 @@ function Panel({ state, info, download, error, folded, onFold }) {
   const view = useViewer((s) => s.toothAiView);
   const numbers = useViewer((s) => s.toothAiNumbers);
   const edges = useViewer((s) => s.toothAiEdges);
+  const through = useViewer((s) => s.toothAiThrough);
   const compare = useViewer(currentCompare);
 
   if (download) {
@@ -147,6 +148,15 @@ function Panel({ state, info, download, error, folded, onFold }) {
             </button>
           ))}
         </div>
+        {view === 'both' && (
+          <div>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input type="checkbox" checked={through} onChange={(e) => useViewer.getState().set({ toothAiThrough: e.target.checked })} data-testid="ai-through" />
+              {t('toothAi.through')}
+            </label>
+            <p className="pl-5 text-[10px] leading-snug text-slate-400">{t('toothAi.throughHint')}</p>
+          </div>
+        )}
         <Chart list={state.list} />
         <label className="flex cursor-pointer items-center gap-2">
           <input type="checkbox" checked={numbers} onChange={(e) => useViewer.getState().set({ toothAiNumbers: e.target.checked })} data-testid="ai-numbers" />

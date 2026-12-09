@@ -32,6 +32,7 @@ export const fragmentShader = /* glsl */ `
   uniform vec3 clipMin;
   uniform vec3 clipMax;
   uniform float stepLength;       // millimetres
+  uniform float meshBias;         // millimetres
   uniform float referenceStep;    // millimetres, for opacity correction
   uniform int mode;
   uniform float threshold;
@@ -108,7 +109,9 @@ export const fragmentShader = /* glsl */ `
     float tStart = max(max(near.x, near.y), near.z);
     float tEnd = min(min(far.x, far.y), far.z);
 
-    // Stop where an opaque surface scan is in front.
+    // Stop where an opaque surface (a scan, a tooth) is in front. A little before it: a tooth
+    // drawn on the very edge of the scan it was found in must win there, and not
+    // flicker with it. Anything of the scan further in front than that hides the surface.
     float limit = 1.0;
     if (useMeshDepth) {
       vec2 uv = gl_FragCoord.xy / resolution;
@@ -116,7 +119,7 @@ export const fragmentShader = /* glsl */ `
       if (limit < 1.0) {
         vec4 hit = clipToTexture * vec4(uv * 2.0 - 1.0, limit * 2.0 - 1.0, 1.0);
         vec3 p = hit.xyz / hit.w;
-        tEnd = min(tEnd, dot(p - origin, dir) / dot(dir, dir));
+        tEnd = min(tEnd, dot(p - origin, dir) / dot(dir, dir) - meshBias);
       }
     }
 

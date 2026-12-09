@@ -47,6 +47,7 @@ const initial = () => ({
   toothAiHidden: {}, // key -> true
   toothAiNumbers: true,
   toothAiEdges: true, // surfaces fitted to the CT's edges rather than the network's own
+  toothAiThrough: false, // with the scan: teeth always in front of it (true) or hidden behind what is nearer (false)
   compare: null, // placed scans held against those teeth (viewer/compare.js)
 
   annotations: [],
