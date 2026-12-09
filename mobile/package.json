@@ -1,6 +1,6 @@
 {
   "name": "voxa-android",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "private": true,
   "scripts": {
     "build": "npx cap sync android",
