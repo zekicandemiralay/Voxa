@@ -5,6 +5,7 @@ frontend/public/cmaps/
 frontend/public/standard_fonts/
 mobile/www/
 e2e/out/
+tools/model-comparison/results/
 
 # Server data, settings, backups, keys
 backend/data/
