@@ -983,6 +983,31 @@ async function toothFinder(browser, server, watch, downloads) {
   await h.click('[data-testid=ai-through]');
   await lookFrom('front');
   await numbersBecome((n) => n === 28, 'back in front, the scan hides no tooth');
+
+  // Changing between the teeth alone, the scan and both leaves the view where it is.
+  const marksOnScreen = () =>
+    page.evaluate(() => {
+      const scene = document.querySelector('[data-testid=pane3d] > div').voxaScene;
+      return [[0, 0, 0], [20, 10, 0], [-15, 5, -8]].map((point) => scene.project(point));
+    });
+  await page.evaluate(() => document.querySelector('[data-testid=pane3d] > div').voxaScene.zoomBy(1.7, 300, 300));
+  const area = await h.box('[data-testid=pane3d]');
+  await page.mouse.move(area.x + area.width * 0.6, area.y + area.height * 0.6);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(area.x + area.width * 0.6 + 50, area.y + area.height * 0.6 - 30, { steps: 5 });
+  await page.mouse.up({ button: 'right' });
+  await sleep(300);
+  const kept = await marksOnScreen();
+  for (const id of ['teeth', 'scan', 'both', 'teeth', 'both']) {
+    await h.click(`[data-testid=ai-view-${id}]`);
+    await sleep(600);
+    const now = await marksOnScreen();
+    now.forEach((spot, n) => {
+      assert.ok(Math.hypot(spot[0] - kept[n][0], spot[1] - kept[n][1]) < 1, `changing to "${id}" moved the view: point ${n} went from ${kept[n].map((v) => v.toFixed(1))} to ${spot.map((v) => v.toFixed(1))}`);
+    });
+  }
+  await lookFrom('front');
+  await sleep(400);
   await h.click('[data-testid=layout-quad]');
   await sleep(700);
   await h.shot('44-ai-outlines');

@@ -204,17 +204,16 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
     scene.current?.setMeshes(list);
   }, [list]);
 
-  // Teeth on their own are framed on their own; the scan again when it comes back. A
-  // compared scan is turned to show its biting side.
-  const alone = comparedJaw ? comparedJaw.path : teethAlone ? 'teeth' : '';
+  // A compared scan is turned to show its biting side, and the whole view again when it
+  // is left. Changing between the teeth alone, the scan and both keeps the view exactly as
+  // the person left it (zoom, position, direction).
+  const alone = comparedJaw ? comparedJaw.path : '';
   const framed = useRef('');
   useEffect(() => {
     if (!scene.current || framed.current === alone || preparing) return;
-    const compared = framed.current && framed.current !== 'teeth';
     framed.current = alone;
     if (comparedJaw) scene.current.setView(comparedJaw.jaw === 'upper' ? 'bottom' : 'top');
-    else if (compared) scene.current.setView('front');
-    else scene.current.refit();
+    else scene.current.setView('front');
   }, [alone, list, preparing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // After the effect above, so the framing takes in what is now visible.
