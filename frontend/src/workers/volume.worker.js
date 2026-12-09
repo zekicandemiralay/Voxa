@@ -8,6 +8,7 @@ import { isosurface } from '../core/mesh';
 import { findToothRegions } from '../core/teeth';
 import { onlyParts, separateJaws } from '../core/jaws';
 import { decodeTeeth, smoothSurface, toothSurface } from '../core/toothAi';
+import { fitToEdges, otherParts } from '../core/toothEdges';
 import { Volume } from '../core/volume';
 import { autoFit } from '../core/autofit';
 import { compareScan } from '../core/compare';
@@ -49,15 +50,21 @@ self.onmessage = async ({ data }) => {
       });
       self.postMessage({ type: 'done', separation }, [separation.labels.buffer]);
     } else if (data.type === 'toothAi') {
-      // The geometry of the scan without its values.
+      // The geometry of the whole scan, and (when it is finer than the network's grid)
+      // the values of the part around the teeth.
       const volume = new Volume({ ...data.volume, data: new Uint8Array(0) });
+      const ct = data.ct ? new Volume(data.ct) : null;
       const parts = data.parts || decodeTeeth(data.answer, data.dims);
+      const others = ct && otherParts(parts, data.grid, volume);
+      const fitted = [];
       const surfaces = parts.map((part, n) => {
         const positions = smoothSurface(toothSurface(part, data.grid, volume));
+        // Crowns, bridges and implants stay as the network drew them: metal blurs the CT.
+        fitted[n] = ct && part.kind === 'tooth' && positions.length ? fitToEdges(positions, ct, { least: data.least, blocked: others(n) }).positions : null;
         self.postMessage({ type: 'progress', done: n + 1, total: parts.length });
         return positions;
       });
-      self.postMessage({ type: 'done', parts, surfaces }, surfaces.map((s) => s.buffer));
+      self.postMessage({ type: 'done', parts, surfaces, fitted }, [...surfaces, ...fitted.filter(Boolean)].map((s) => s.buffer));
     } else if (data.type === 'teeth') {
       const found = findToothRegions(data.positions, { jaw: data.jaw, flip: data.flip });
       self.postMessage({ type: 'done', found }, [found.region.buffer]);

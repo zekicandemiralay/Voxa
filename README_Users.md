@@ -101,6 +101,7 @@ Ekran kartı gerekmez.
 - **Yalnız dişler**, **BT ile** (dişler BT'nin üstünde) ve **Yalnız BT** neyin görüneceğini seçer.
 - Panel modelin önünü kapatıyorsa sağ üstündeki okla tek satıra küçültün; dişler ve renkler ekranda kalır.
 - Kesit görüntülerinde her dişin sınırı kendi renginde çizilir.
+- **Kenarları BT'ye oturt** (ince kesitli taramalarda görünür ve işaretlidir): modelin çizdiği sınır, taramanın kendisinde görünen kenara en çok 0,6 mm kaydırılır. Kaplama, köprü ve implantlar modelin çizdiği gibi kalır. İşareti kaldırırsanız modelin kendi çizimini görürsünüz; kesitlerden ikisini karşılaştırabilirsiniz.
 - **STL kaydet** o an açık olan dişleri dışa aktarır. Tek diş açıksa yalnızca o diş kaydedilir.
 - Sonuç bu cihazda dosyayla birlikte saklanır, hiçbir zaman yüklenmez; **Sonucu sil** siler.
 - Modeli bilgisayardan kaldırmak için: **Ayarlar → Diş bulucu → Kaldır**.

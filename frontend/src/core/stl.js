@@ -75,11 +75,15 @@ export function measureMesh(positions) {
   return { area, volume: Math.abs(volume) };
 }
 
-/** Binary STL, optionally with a 4x4 column-major transform applied to every corner. */
-export function writeStl(positions, matrix) {
+/**
+ * Binary STL, optionally with a 4x4 column-major transform applied to every corner.
+ * `marks` (one number per triangle) goes into the two spare bytes each triangle has,
+ * which other programs pass over; `title` (plain ASCII, at most 80) into the header.
+ */
+export function writeStl(positions, matrix, { marks, title = 'Voxa STL export' } = {}) {
   const triangles = Math.floor(positions.length / 9);
   const bytes = new Uint8Array(BINARY_HEADER + triangles * 50);
-  bytes.set(new TextEncoder().encode('Voxa STL export'));
+  bytes.set(new TextEncoder().encode(title.slice(0, 80)));
   const view = new DataView(bytes.buffer);
   view.setUint32(80, triangles, true);
   const corner = new Float64Array(9);
@@ -116,6 +120,7 @@ export function writeStl(positions, matrix) {
       view.setFloat32(at, n, true);
       at += 4;
     }
+    if (marks) view.setUint16(at, marks[t], true);
   }
   return bytes;
 }

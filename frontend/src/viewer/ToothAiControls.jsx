@@ -6,7 +6,7 @@ import { Download, GitCompareArrows, Sparkles, Trash2, X } from 'lucide-react';
 import useViewer from './viewerStore';
 import useToothAi from '../store/toothAiStore';
 import useSettings from '../store/settingsStore';
-import { discardTeeth, findTeethInCt, saveTeethStl, showSavedTeeth, stopToothAi } from './toothAi';
+import { discardTeeth, findTeethInCt, saveTeethStl, setToothEdges, showSavedTeeth, stopToothAi } from './toothAi';
 import { toothColor } from './dental';
 import { compareWithTeeth, currentCompare, placedScans } from './compare';
 import { meshFiles } from './meshes';
@@ -101,6 +101,7 @@ function Panel({ state, info, download, error, folded, onFold }) {
   const { t } = useTranslation();
   const view = useViewer((s) => s.toothAiView);
   const numbers = useViewer((s) => s.toothAiNumbers);
+  const edges = useViewer((s) => s.toothAiEdges);
   const compare = useViewer(currentCompare);
 
   if (download) {
@@ -151,6 +152,15 @@ function Panel({ state, info, download, error, folded, onFold }) {
           <input type="checkbox" checked={numbers} onChange={(e) => useViewer.getState().set({ toothAiNumbers: e.target.checked })} data-testid="ai-numbers" />
           {t('toothAi.numbers')}
         </label>
+        {state.list.some((item) => item.fitted) && (
+          <div>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input type="checkbox" checked={edges} onChange={(e) => setToothEdges(e.target.checked)} data-testid="ai-edges" />
+              {t('toothAi.edges')}
+            </label>
+            <p className="pl-5 text-[10px] leading-snug text-slate-400">{t('toothAi.edgesHint')}</p>
+          </div>
+        )}
         <div className="flex flex-wrap gap-1">
           <button
             type="button"

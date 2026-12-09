@@ -886,6 +886,7 @@ async function toothFinder(browser, server, watch, downloads) {
   await status('done');
   await sleep(700);
   assert.match(await h.text('[data-testid=ai-count]'), /^28 diş bulundu/);
+  assert.equal(await page.$('[data-testid=ai-edges]'), null, 'a 0.5 mm scan is no finer than the network');
   await h.shot('42-ai-teeth');
   assert.equal(await toothAt([-2.4, HEAD.upperTooth[1], 4]), '11', 'upper right incisor');
   assert.equal(await toothAt([2.4, HEAD.upperTooth[1], 4]), '21', 'upper left incisor');
@@ -988,6 +989,62 @@ async function toothFinder(browser, server, watch, downloads) {
   await page.waitForFunction(() => !document.querySelector('[data-testid=settings-ai-remove]'), { timeout: 10000 });
   await h.wait('[data-testid=settings-ai-about]');
   await h.shot('45-ai-settings');
+  await context.close();
+}
+
+// ---- a scan finer than the network: its edges refine the teeth ---------------
+
+async function fineScan(browser, server, watch, downloads) {
+  const archive = packVolume(makeHead({ spacing: 0.4 }), { archive: 'kafa-ince.zip', folder: 'Fantom Ince', description: 'Fantom ince kesit', uid: 3 });
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  watch(page);
+  await page.evaluateOnNewDocument(fakeToothFinder);
+  await page.evaluateOnNewDocument(() => localStorage.setItem('fake-teeth', '1'));
+  const cdp = await browser.target().createCDPSession();
+  const h = helpers(page);
+  // Each save goes to a folder of its own, so the two files can be told apart.
+  const saved = async (name) => {
+    const folder = join(downloads, name);
+    mkdirSync(folder, { recursive: true });
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: folder, browserContextId: context.id });
+    await h.click('[data-testid=ai-save]');
+    const found = () => readdirSync(folder).find((f) => f.endsWith('-teeth.stl'));
+    for (let i = 0; i < 100 && !found(); i++) await sleep(100);
+    await sleep(500);
+    const stl = readFileSync(join(folder, found()));
+    const count = stl.readUInt32LE(80);
+    const marks = new Set();
+    for (let t = 0; t < count; t++) marks.add(stl.readUInt16LE(84 + t * 50 + 48));
+    return { count, marks: [...marks].sort(), title: stl.subarray(0, 80).toString('latin1').replace(/\x00+$/, '') };
+  };
+
+  step('tooth finder: on a fine scan the edges are fitted to the CT, and can be switched off');
+  await page.goto(server.url, { waitUntil: 'networkidle0' });
+  await h.openFile(archive);
+  await h.click('[role=dialog] button[type=submit]');
+  await h.wait('[data-testid=volume-view]');
+  await h.click('[data-testid=layout-3d]');
+  await h.wait('[data-pane="3d"] [data-testid=pane3d][data-ready=true]');
+  await h.click('[data-testid=ai-button]');
+  await h.click('[data-testid=ai-run]');
+  await h.wait('[data-testid=ai-panel][data-status=done]');
+  assert.equal(await page.$eval('[data-testid=ai-edges]', (box) => box.checked), true);
+  await sleep(700);
+  await h.shot('46-ai-fitted');
+  const fitted = await saved('fitted');
+  await h.click('[data-testid=ai-edges]');
+  const plain = await saved('plain');
+  assert.equal(fitted.count, plain.count * 4, `${plain.count} triangles as drawn, ${fitted.count} fitted`);
+  // Every triangle of the file says which tooth it belongs to.
+  assert.equal(fitted.marks.length, 28, `${fitted.marks}`);
+  assert.ok(fitted.marks.includes(11) && fitted.marks.includes(47), `${fitted.marks}`);
+  assert.deepEqual([fitted.title, plain.title], ['Voxa teeth, edges fitted to the CT', 'Voxa teeth, as the model drew them']);
+  await h.click('[data-testid=ai-edges]');
+  assert.equal((await saved('again')).count, fitted.count);
+  await h.click('[data-testid=layout-quad]');
+  await sleep(900);
+  await h.shot('47-ai-fitted-outlines');
   await context.close();
 }
 
@@ -1297,6 +1354,7 @@ async function main() {
     await bolton(browser, server, watch);
     await jawSeparation(browser, server, watch, DOWNLOADS);
     await toothFinder(browser, server, watch, DOWNLOADS);
+    await fineScan(browser, server, watch, DOWNLOADS);
     await scanOnCt(browser, server, watch);
 
     step('signed out, no request about any case ever left the device');

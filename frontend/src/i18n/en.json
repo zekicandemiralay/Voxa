@@ -480,6 +480,8 @@
     "fold": "Make the panel smaller",
     "unfold": "Open the panel",
     "numbers": "Tooth numbers",
+    "edges": "Fit edges to the CT",
+    "edgesHint": "The border of each tooth is fine-tuned on the CT itself. Untick to see what the model drew.",
     "save": "Save as STL",
     "discard": "Discard",
     "check": "Found by an AI model: check every tooth against the slices. Not a certified medical device.",

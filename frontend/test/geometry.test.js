@@ -65,6 +65,16 @@ test('STL round trip, binary and ASCII', () => {
 
   const moved = parseStl(writeStl(positions, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, -2, 3, 1])).positions;
   assert.deepEqual(bounds(moved).min, [5, -2, 3]);
+
+  // A number per triangle in its spare bytes leaves the shape as it was.
+  const marked = writeStl(positions, null, { marks: Uint16Array.from({ length: 12 }, (_, t) => 11 + t), title: 'Voxa teeth' });
+  assert.equal(new TextDecoder().decode(marked.subarray(0, 10)), 'Voxa teeth');
+  const view = new DataView(marked.buffer);
+  assert.deepEqual(
+    Array.from({ length: 12 }, (_, t) => view.getUint16(84 + t * 50 + 48, true)),
+    Array.from({ length: 12 }, (_, t) => 11 + t)
+  );
+  assert.deepEqual([...parseStl(marked).positions], [...positions]);
 });
 
 test('a plane cuts a cube along a square', () => {

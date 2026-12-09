@@ -16,7 +16,7 @@ export const RESTORATIONS = ['bridge', 'crown', 'implant'];
 const THINGS = FDI.length + RESTORATIONS.length;
 const MARGIN = [12, 12, 25]; // around the marked crowns: roots and neighbours
 const SMALLEST = 25; // mm³: less than this is not a tooth
-const INSIDE = 128; // a voxel whose share reaches this is that tooth
+export const INSIDE = 128; // a voxel whose share reaches this is that tooth
 
 const fail = (code) => Object.assign(new Error(code), { code });
 
@@ -306,15 +306,16 @@ export function toothSurface(tooth, region, volume) {
 }
 
 /**
- * Takes the small steps of the voxel grid out of a surface without shrinking it
- * (Taubin's two-way smoothing).
+ * Takes the steps of the voxel grid out of a surface without shrinking it (Taubin's
+ * two-way smoothing). On a wall that is nearly upright the steps lie millimetres apart,
+ * like contour lines, and it takes this many passes to level them.
  */
-export function smoothSurface(positions, passes = 6) {
+export function smoothSurface(positions, passes = 30) {
   const mesh = weld(positions);
   const { count, vertices, start, neighbors, index } = mesh;
   const next = new Float32Array(vertices.length);
   for (let pass = 0; pass < passes * 2; pass++) {
-    const amount = pass % 2 ? -0.53 : 0.5;
+    const amount = pass % 2 ? -0.52 : 0.5;
     for (let v = 0; v < count; v++) {
       const n = start[v + 1] - start[v];
       for (let c = 0; c < 3; c++) {

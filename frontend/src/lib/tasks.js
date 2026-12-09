@@ -3,6 +3,8 @@ import IngestWorker from '../workers/ingest.worker.js?worker';
 import VolumeWorker from '../workers/volume.worker.js?worker';
 import { Volume } from '../core/volume';
 import { workingFactor } from '../core/jaws';
+import { cropVolume } from '../core/autofit';
+import { fitBox, worthFitting } from '../core/toothEdges';
 
 function run(Worker, message, { onProgress, signal, transfer = [] } = {}) {
   return new Promise((resolve, reject) => {
@@ -52,11 +54,15 @@ const parts = ({ dims, spacing, origin, axes, data, meta }) => ({ dims, spacing,
 /**
  * One surface per tooth, from the network's answer ({ answer, dims }) or from grids
  * made from it before ({ parts }). grid = { start, step } of core/toothAi.js regionImage.
+ * With `least` (the smallest fall in density that counts as an edge) each tooth also
+ * comes back fitted to the CT's edges, where the CT is fine enough (core/toothEdges.js).
  */
-export async function runToothSurfaces(volume, { grid, answer, dims, parts: known }, options) {
+export async function runToothSurfaces(volume, { grid, answer, dims, parts: known, least }, options) {
   const geometry = { dims: volume.dims, spacing: volume.spacing, origin: volume.origin, axes: volume.axes };
-  const result = await run(VolumeWorker, { type: 'toothAi', volume: geometry, grid, answer, dims, parts: known }, options);
-  return { parts: result.parts, surfaces: result.surfaces };
+  // A copy of the part around the teeth, handed over rather than copied twice.
+  const ct = least > 0 && worthFitting(volume) ? parts(cropVolume(volume, fitBox(volume, grid, answer ? dims : null, known))) : null;
+  const result = await run(VolumeWorker, { type: 'toothAi', volume: geometry, grid, answer, dims, parts: known, ct, least }, { ...options, transfer: ct ? [ct.data.buffer] : [] });
+  return { parts: result.parts, surfaces: result.surfaces, fitted: result.fitted };
 }
 
 /** `only` = { separation, parts } keeps just those parts of a separated scan. */

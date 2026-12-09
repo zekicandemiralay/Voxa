@@ -1,7 +1,7 @@
 // Running the optional tooth finder on the CT on screen, and what the views draw of
 // it: scan → the region with the teeth → the network (in the app) → one surface each.
 import useViewer from './viewerStore';
-import { jawLevels } from './presets3d';
+import { jawLevels, thresholds } from './presets3d';
 import { toothColor } from './dental';
 import { runJaws, runToothSurfaces } from '../lib/tasks';
 import { teethBridge } from '../lib/teethAi';
@@ -52,7 +52,10 @@ function labelPoint(part, positions) {
   return sum.map((v) => v / Math.max(1, count));
 }
 
-const describe = (parts, surfaces) =>
+// `positions` is the surface in use: fitted to the CT's edges, or the network's own.
+const surfaceOf = (item, edges) => (edges && item.fitted) || item.network;
+
+const describe = ({ parts, surfaces, fitted }) =>
   parts
     .map((part, n) => ({
       key: part.kind === 'tooth' ? String(part.fdi) : part.kind,
@@ -60,10 +63,26 @@ const describe = (parts, surfaces) =>
       fdi: part.fdi,
       mm3: part.mm3,
       color: part.kind === 'tooth' ? toothColor(part.fdi) : RESTORATION_COLORS[part.kind],
-      positions: surfaces[n],
+      network: surfaces[n],
+      fitted: fitted?.[n] || null,
       label: labelPoint(part, surfaces[n]),
     }))
-    .filter((item) => item.positions.length);
+    .filter((item) => item.network.length)
+    .map((item) => ({ ...item, positions: surfaceOf(item, useViewer.getState().toothAiEdges) }));
+
+/** Switches between the surfaces fitted to the CT's edges and the network's own. */
+export function setToothEdges(on) {
+  const { toothAi, set } = useViewer.getState();
+  const list = toothAi?.list?.map((item) => ({ ...item, positions: surfaceOf(item, on) }));
+  set({ toothAiEdges: on, ...(list ? { toothAi: { ...toothAi, list } } : {}) });
+}
+
+// A fall in density smaller than this is not taken for the edge of a tooth.
+function leastFall() {
+  const { volume, stats } = useViewer.getState();
+  const { teeth, skin } = thresholds(volume.meta, stats);
+  return 0.2 * (teeth - skin);
+}
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 40)); // let the screen repaint
 
@@ -129,12 +148,13 @@ export function findTeethInCt() {
 
     update({ status: 'busy', phase: 'draw', done: 0, total: 0 });
     const grid = { start, step };
-    const { parts, surfaces } = await runToothSurfaces(volume, { grid, answer, dims }, { signal, onProgress: (p) => update({ status: 'busy', phase: 'draw', done: p.done, total: p.total }) });
+    const drawn = await runToothSurfaces(volume, { grid, answer, dims, least: leastFall() }, { signal, onProgress: (p) => update({ status: 'busy', phase: 'draw', done: p.done, total: p.total }) });
+    const { parts } = drawn;
     if (!parts.length) throw Object.assign(new Error('nothing found'), { code: 'no-teeth' });
     await saveTeeth(record.id, seriesId, volume, { grid, parts }).catch((err) => console.error(err));
     check();
     useViewer.getState().set({ toothAiHidden: {}, toothAiView: 'teeth' });
-    update({ status: 'done', list: describe(parts, surfaces) });
+    update({ status: 'done', list: describe(drawn) });
   });
 }
 
@@ -145,9 +165,9 @@ export async function showSavedTeeth() {
   const saved = await savedTeeth(record.id, seriesId, volume).catch((err) => console.error(err));
   if (!saved || useViewer.getState().seriesId !== seriesId) return;
   await work(async ({ signal, update }) => {
-    const { surfaces, parts } = await runToothSurfaces(volume, saved, { signal });
+    const drawn = await runToothSurfaces(volume, { ...saved, least: leastFall() }, { signal });
     useViewer.getState().set({ toothAiHidden: {}, toothAiView: 'scan' });
-    update({ status: 'done', list: describe(parts, surfaces) });
+    update({ status: 'done', list: describe(drawn) });
   });
 }
 
@@ -164,16 +184,23 @@ export function shownTeeth(state) {
   return found.filter((item) => !state.toothAiHidden[item.key]);
 }
 
+// In the saved file each triangle says what it belongs to: a tooth's number, or these.
+const MARK = { bridge: 1, crown: 2, implant: 3 };
+
 export async function saveTeethStl() {
   const state = useViewer.getState();
   const items = (state.toothAi?.list || []).filter((item) => !state.toothAiHidden[item.key]);
   if (!items.length) return null;
   const positions = new Float32Array(items.reduce((n, item) => n + item.positions.length, 0));
+  const marks = new Uint16Array(positions.length / 9);
   let at = 0;
   for (const item of items) {
     positions.set(item.positions, at);
+    marks.fill(item.kind === 'tooth' ? item.fdi : MARK[item.kind], at / 9, (at + item.positions.length) / 9);
     at += item.positions.length;
   }
   const name = items.length === 1 ? `tooth-${items[0].key}` : 'teeth';
-  return saveBlob(new Blob([writeStl(positions)], { type: 'model/stl' }), `${safeName(state.record.title)}-${name}.stl`);
+  const fitted = items.some((item) => item.fitted && item.positions === item.fitted);
+  const title = `Voxa teeth, ${fitted ? 'edges fitted to the CT' : 'as the model drew them'}`;
+  return saveBlob(new Blob([writeStl(positions, null, { marks, title })], { type: 'model/stl' }), `${safeName(state.record.title)}-${name}.stl`);
 }

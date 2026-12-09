@@ -480,6 +480,8 @@
     "fold": "Paneli küçült",
     "unfold": "Paneli aç",
     "numbers": "Diş numaraları",
+    "edges": "Kenarları BT’ye oturt",
+    "edgesHint": "Dişin sınırı BT’nin kendisinden ince ayarlanır. Modelin çizdiğini görmek için işareti kaldırın.",
     "save": "STL kaydet",
     "discard": "Sonucu sil",
     "check": "Bir yapay zekâ modeli bulmuştur: her dişi kesitlerden kontrol edin. Onaylı bir tıbbi cihaz değildir.",

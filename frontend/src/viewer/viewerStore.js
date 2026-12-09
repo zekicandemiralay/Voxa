@@ -46,6 +46,7 @@ const initial = () => ({
   toothAiView: 'teeth', // 'teeth' (alone) | 'both' (over the scan) | 'scan' (not drawn)
   toothAiHidden: {}, // key -> true
   toothAiNumbers: true,
+  toothAiEdges: true, // surfaces fitted to the CT's edges rather than the network's own
   compare: null, // placed scans held against those teeth (viewer/compare.js)
 
   annotations: [],
