@@ -3,16 +3,19 @@
 //
 // Image coordinates (u, v) put integer values at pixel centres.
 //
-// Mouse:  left = current tool, middle = pan, right = window/level,
-//         wheel = next slice, Ctrl+wheel = zoom, double click = maximise.
+// Mouse:  left = current tool, middle or Shift+left = pan, right = window/level,
+//         wheel = next slice, Ctrl+wheel = zoom (about the pointer), + and - zoom too,
+//         double click = maximise.
 // Touch:  one finger = current tool (with "navigate": drag up/down to scroll
 //         slices, tap to place the crosshair), two fingers = zoom and pan.
 import { useCallback, useEffect, useRef } from 'react';
 import useSettings from '../store/settingsStore';
+import { wheelFactor, zoomKey } from '../core/navigate';
 
 const TAP_MOVE = 8;
 const TAP_MS = 500;
 const DOUBLE_MS = 320;
+const DOUBLE_MOVE = 24;
 
 export default function SliceCanvas({
   width,
@@ -148,6 +151,8 @@ export default function SliceCanvas({
     let scrollRest = 0;
     let wheelRest = 0;
     let lastTap = 0;
+    let lastTapAt = null;
+    let lastAt = null; // where the pointer was last seen on the canvas
 
     const position = (e) => {
       const rect = el.getBoundingClientRect();
@@ -175,7 +180,7 @@ export default function SliceCanvas({
       last = at;
       scrollRest = 0;
       const { tool: current, grab: grabbing } = props.current;
-      if (e.button === 1) action = 'pan';
+      if (e.button === 1 || (e.button === 0 && e.shiftKey && e.pointerType !== 'touch')) action = 'pan';
       else if (e.button === 2) action = 'window';
       else if (current === 'pan') action = 'pan';
       else if (current === 'zoom') action = 'zoom';
@@ -189,6 +194,7 @@ export default function SliceCanvas({
 
     const move = (e) => {
       const at = position(e);
+      lastAt = at;
       if (!pointers.has(e.pointerId)) {
         if (e.pointerType === 'mouse') emit('hover', at, e);
         return;
@@ -250,11 +256,15 @@ export default function SliceCanvas({
           emit('down', at, e);
           emit('up', at, e);
         }
+        // Two taps count as a double only on the same spot: placing the crosshair twice
+        // in a row, quickly, at different points must not maximise the view.
         const now = performance.now();
-        if (now - lastTap < DOUBLE_MS && (props.current.tool === 'navigate' || props.current.tool === 'window' || props.current.tool === 'pan')) {
+        const together = lastTapAt && Math.hypot(at[0] - lastTapAt[0], at[1] - lastTapAt[1]) < DOUBLE_MOVE;
+        if (now - lastTap < DOUBLE_MS && together && (props.current.tool === 'navigate' || props.current.tool === 'window' || props.current.tool === 'pan')) {
           props.current.onDouble?.();
           lastTap = 0;
         } else lastTap = now;
+        lastTapAt = at;
       }
       action = null;
       start = null;
@@ -273,7 +283,7 @@ export default function SliceCanvas({
       e.preventDefault();
       const delta = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
       if (e.ctrlKey || e.metaKey || !props.current.onStep) {
-        zoomAt(Math.exp(-delta * 0.002), position(e));
+        zoomAt(wheelFactor(e), position(e));
         return;
       }
       // A mouse wheel notch is one slice; a trackpad's small movements add up.
@@ -288,7 +298,16 @@ export default function SliceCanvas({
       }
     };
 
+    // + and - zoom the picture under the pointer, about the pointer.
+    const key = (e) => {
+      const factor = zoomKey(e.key);
+      if (factor === 1 || e.ctrlKey || e.metaKey || e.altKey || !el.matches(':hover')) return;
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector('[role=dialog]')) return;
+      zoomAt(factor, lastAt || [el.clientWidth / 2, el.clientHeight / 2]);
+    };
+
     const menu = (e) => e.preventDefault();
+    window.addEventListener('keydown', key);
     el.addEventListener('pointerdown', down);
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
@@ -296,6 +315,7 @@ export default function SliceCanvas({
     el.addEventListener('wheel', wheel, { passive: false });
     el.addEventListener('contextmenu', menu);
     return () => {
+      window.removeEventListener('keydown', key);
       el.removeEventListener('pointerdown', down);
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);

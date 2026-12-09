@@ -14,7 +14,7 @@ DICOM + STL viewer (Windows, macOS, Android, web). Part of the Quarc suite but f
 ## Map
 
 - `frontend/src/core/` — pure logic, unit tested in `frontend/test/` (`npm test`). Tables saved for spreadsheets are written by `core/csv.js` (decimal comma and semicolons in Turkish).
-- `frontend/src/viewer/` — panes. 2D is Canvas2D, 3D is three.js with our own volume ray-caster (`volumeShader.js`).
+- `frontend/src/viewer/` — panes. 2D is Canvas2D, 3D is three.js with our own volume ray-caster (`volumeShader.js`). In 3D, three's `TrackballControls` only turns the view (`noPan`, `noZoom`: its pan and zoom scale with the scene and the window and were far too slow); pan, wheel, pinch and + / - are our own in `scene3d.js` on the arithmetic of `core/navigate.js` (shared with `SliceCanvas.jsx`), tested in `test/navigate.test.js` and by dragging in `e2e/run.mjs`.
 - `frontend/src/lib/` — storage (Dexie), sync, platform glue.
 - Dental: `core/teeth.js` + `core/bolton.js` (teeth on STL jaw scans, tested on `test/helpers/jaw.js`) and `core/jaws.js` (upper/lower jaw of a CT, `test/helpers/head.js`). Rules of shape and density, so both say "check the result" on screen. In jaw labels the low three bits are the part (`PART`), bit 3 a loose speck (`LOOSE`). Corrections live in the case state as `teeth`. Hiding one tooth (`toothHidden`) only changes what is drawn and is not saved.
 - Scan on CT: `core/autofit.js` (places a jaw scan by itself; the last step uses only CT edges, no threshold and no tooth finder; `test/helpers/ct-of-jaw.js`), `core/compare.js` (crown distances to the tooth finder's teeth, each jaw against its own), `viewer/autofit.js`, `viewer/compare.js`, `AlignDialog.jsx`, `ComparePanel.jsx`. Nothing is saved before the person presses Save.

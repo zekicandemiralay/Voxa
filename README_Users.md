@@ -40,15 +40,17 @@ Açarken ne yapılacağını seçersiniz:
 |---|---|---|
 | Kesit değiştirmek | Tekerlek (Shift ile 10'ar) | "Gez" aracıyla yukarı / aşağı sürükleyin |
 | Bir noktayı üç düzlemde görmek | Tıklayın | Dokunun |
-| Yakınlaştırmak | Ctrl + tekerlek | İki parmak |
-| Kaydırmak | Orta tuşla sürükleyin | İki parmak |
+| Yakınlaştırmak | Ctrl + tekerlek (imlecin olduğu yere doğru) · **+** ve **-** tuşları | İki parmak |
+| Kaydırmak | Orta tuşla ya da Shift + sol tuşla sürükleyin | İki parmak |
 | Parlaklık / kontrast | Sağ tuşla sürükleyin | "Kontrast" aracı |
-| Bir görünümü büyütmek | Çift tıklayın | Çift dokunun |
+| Bir görünümü büyütmek | Aynı yere çift tıklayın | Aynı yere çift dokunun |
+
+**3B görünümde:** sol tuşla sürükleyince model döner; **sağ tuşla**, orta tuşla ya da Shift + sol tuşla sürükleyince model imleci birebir izler. Tekerlek (Ctrl gerekmez) imlecin olduğu yere doğru yakınlaştırır; dokunmatik ekranda bir parmak döndürür, iki parmak hem kaydırır hem yakınlaştırır. **+** ve **-** tuşları da yakınlaştırır, **R** başa döndürür.
 
 - **Hazır ayar:** Kemik, Yumuşak doku, Diş, Akciğer, Beyin, Karın parlaklık / kontrast ayarları. "Dosyadaki", çekimin kendi ayarıdır.
 - **Kalınlık:** tek kesit yerine kalın bir dilim (ortalama, MIP, MinIP).
 
-**Klavye:** N gez · W kontrast · P kaydır · Z büyüt · D mesafe · A açı · E alan · V değer · C kesit çizgileri · R sıfırla · F tek görünüm / dörtlü · ok tuşları kesit.
+**Klavye:** N gez · W kontrast · P kaydır · Z büyüt · D mesafe · A açı · E alan · V değer · C kesit çizgileri · R sıfırla · F tek görünüm / dörtlü · + ve - yakınlaştır · ok tuşları kesit.
 
 ## Ölçüm
 

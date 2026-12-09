@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { TrackballControls } from 'three/examples/jsm/controls/TrackballControls.js';
 import { smoothNormals } from '../core/mesh';
 import { PART } from '../core/jaws';
+import { dragBy, pinchOf, wheelFactor, zoomAbout } from '../core/navigate';
 import { fragmentShader, vertexShader } from './volumeShader';
 import { buildTextures, shrinkFactor, voxelBudget } from './volumeTexture';
 
@@ -61,10 +62,12 @@ export function createScene(container, { touch = false } = {}) {
 
   const controls = new TrackballControls(camera, renderer.domElement);
   controls.rotateSpeed = 3;
-  controls.zoomSpeed = 1.2;
-  controls.panSpeed = 0.8;
   controls.staticMoving = true;
   controls.keys = ['', '', '']; // the viewer has its own shortcuts
+  // These controls only turn the view. Their pan and zoom scale with the size of the
+  // scene and of the window and were far too slow; `navigation` below does both.
+  controls.noPan = true;
+  controls.noZoom = true;
 
   const meshes = new Map(); // path -> { object, positions }
   const markers = new THREE.Group();
@@ -122,6 +125,102 @@ export function createScene(container, { touch = false } = {}) {
   const observer = new ResizeObserver(resize);
   observer.observe(container);
   resize();
+
+  // ---- moving about: pan and zoom ---------------------------------------------------
+  // Right or middle button, or Shift with the left, drags the picture exactly as far as
+  // the pointer goes. The wheel zooms about the pointer, two fingers do both. Turning is
+  // left to `controls`, which never sees these gestures.
+
+  const el = renderer.domElement;
+  const viewSize = () => [camera.right - camera.left, camera.top - camera.bottom];
+  let drag = null; // { id, x, y }: a mouse button panning
+  const fingers = new Map(); // pointer id -> [x, y] on the page
+  let wheelTimer = 0;
+
+  /** Moves the camera and the point it turns about together, along the screen's axes. */
+  function shift(right, up) {
+    camera.updateMatrixWorld();
+    const move = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(right);
+    move.addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1), up);
+    camera.position.add(move);
+    controls.target.add(move);
+    invalidate();
+  }
+
+  /** Zooms by a factor about a point of the page (the middle of the view without one). */
+  function zoomBy(factor, clientX, clientY) {
+    const rect = el.getBoundingClientRect();
+    const at = clientX === undefined ? [0, 0] : [((clientX - rect.left) / rect.width) * 2 - 1, 1 - ((clientY - rect.top) / rect.height) * 2];
+    const next = zoomAbout({ zoom: camera.zoom, factor, view: viewSize(), at });
+    camera.zoom = next.zoom;
+    camera.updateProjectionMatrix();
+    shift(next.right, next.up);
+  }
+
+  const dragged = (dx, dy) => {
+    const rect = el.getBoundingClientRect();
+    const { right, up } = dragBy({ dx, dy, zoom: camera.zoom, view: viewSize(), size: [rect.width, rect.height] });
+    shift(right, up);
+  };
+
+  const navigation = {
+    down(e) {
+      if (e.pointerType === 'touch') {
+        fingers.set(e.pointerId, [e.clientX, e.clientY]);
+        return;
+      }
+      if (!(e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey))) return;
+      e.stopImmediatePropagation(); // not a tap to pick a point, and not a turn
+      e.preventDefault();
+      el.setPointerCapture?.(e.pointerId);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      el.style.cursor = 'grabbing';
+      interacting = true;
+      invalidate();
+    },
+    move(e) {
+      if (e.pointerType === 'touch') {
+        const before = fingers.get(e.pointerId);
+        if (!before) return;
+        const was = [...fingers.values()];
+        fingers.set(e.pointerId, [e.clientX, e.clientY]);
+        if (fingers.size !== 2) return;
+        const { factor, dx, dy, middle } = pinchOf(was, [...fingers.values()]);
+        dragged(dx, dy);
+        zoomBy(factor, ...middle);
+        return;
+      }
+      if (!drag || e.pointerId !== drag.id) return;
+      dragged(e.clientX - drag.x, e.clientY - drag.y);
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+    },
+    up(e) {
+      fingers.delete(e.pointerId);
+      if (!drag || e.pointerId !== drag.id) return;
+      drag = null;
+      el.style.cursor = '';
+      interacting = false;
+      invalidate();
+    },
+    wheel(e) {
+      e.preventDefault();
+      zoomBy(wheelFactor(e), e.clientX, e.clientY);
+      // Drawn coarser while it goes on, as for turning.
+      interacting = true;
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => {
+        interacting = false;
+        invalidate();
+      }, 150);
+    },
+  };
+  // Before `controls` (which listens later, in the bubbling phase of the same element).
+  el.addEventListener('pointerdown', navigation.down, true);
+  el.addEventListener('pointermove', navigation.move);
+  el.addEventListener('pointerup', navigation.up);
+  el.addEventListener('pointercancel', navigation.up);
+  el.addEventListener('wheel', navigation.wheel, { passive: false });
 
   // ---- what to show ---------------------------------------------------------------
 
@@ -611,6 +710,12 @@ export function createScene(container, { touch = false } = {}) {
     disposed = true;
     cancelAnimationFrame(frame);
     observer.disconnect();
+    clearTimeout(wheelTimer);
+    el.removeEventListener('pointerdown', navigation.down, true);
+    el.removeEventListener('pointermove', navigation.move);
+    el.removeEventListener('pointerup', navigation.up);
+    el.removeEventListener('pointercancel', navigation.up);
+    el.removeEventListener('wheel', navigation.wheel);
     controls.dispose();
     clearVolume();
     setMeshes([]);
@@ -635,6 +740,7 @@ export function createScene(container, { touch = false } = {}) {
     lookFrom,
     reset,
     refit,
+    zoomBy,
     pick,
     pickerNear,
     project,

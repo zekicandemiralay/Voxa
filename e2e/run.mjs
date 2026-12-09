@@ -448,6 +448,43 @@ async function bolton(browser, server, watch) {
   await p.click('[data-testid=tooth-undo]');
   await sleep(300);
   assert.equal(await width(), first);
+
+  step('on a phone, two fingers move and zoom the 3D view exactly as the fingers do');
+  const where = (point) =>
+    phone.evaluate((target) => {
+      const scene = document.querySelector('[data-testid=pane3d] > div').voxaScene;
+      const rect = scene.element.getBoundingClientRect();
+      const [x, y] = scene.project(target);
+      return [rect.left + x, rect.top + y];
+    }, point);
+  const paneBox = await p.box('[data-testid=pane3d]');
+  const fingerAt = [paneBox.x + paneBox.width * 0.3, paneBox.y + paneBox.height * 0.25];
+  const fingerMarks = [[0, 0, 0], [25, 0, 0], [0, 25, 0]];
+  const markSpots = () => Promise.all(fingerMarks.map(where));
+  const twoFingers = async (starts, moves) => {
+    const touches = [];
+    for (const at of starts) touches.push(await phone.touchscreen.touchStart(...at));
+    for (const to of moves) {
+      for (const [n, touch] of touches.entries()) await touch.move(...to(starts[n]));
+    }
+    for (const touch of touches) await touch.end();
+    await sleep(300);
+  };
+  const fingerStarts = [[fingerAt[0] - 50, fingerAt[1]], [fingerAt[0] + 50, fingerAt[1]]];
+  const spotsBefore = await markSpots();
+  // The fingers start 100 px apart and end 200 px apart: everything is twice as big about their middle.
+  await twoFingers(fingerStarts, [0.25, 0.5].map((share) => ([x, y]) => [x + (x < fingerAt[0] ? -1 : 1) * 100 * share, y]));
+  const spotsGrown = await markSpots();
+  fingerMarks.forEach((_, n) => {
+    const want = [fingerAt[0] + 2 * (spotsBefore[n][0] - fingerAt[0]), fingerAt[1] + 2 * (spotsBefore[n][1] - fingerAt[1])];
+    assert.ok(Math.abs(spotsGrown[n][0] - want[0]) < 2.5 && Math.abs(spotsGrown[n][1] - want[1]) < 2.5, `spreading two fingers: mark ${n} is at ${spotsGrown[n].map((v) => v.toFixed(1))}, wanted ${want.map((v) => v.toFixed(1))}`);
+  });
+  await twoFingers(fingerStarts, [0.5, 1].map((share) => ([x, y]) => [x + 40 * share, y + 30 * share]));
+  const spotsSlid = await markSpots();
+  fingerMarks.forEach((_, n) => {
+    const went = [spotsSlid[n][0] - spotsGrown[n][0], spotsSlid[n][1] - spotsGrown[n][1]];
+    assert.ok(Math.abs(went[0] - 40) < 2.5 && Math.abs(went[1] - 30) < 2.5, `sliding two fingers: mark ${n} went ${went.map((v) => v.toFixed(1))}`);
+  });
   await context.close();
 }
 
@@ -1114,6 +1151,44 @@ async function main() {
     assert.equal(await h.attr('[data-pane=sagittal] [data-plane]', 'data-slice'), '60');
     assert.equal(await h.attr('[data-pane=coronal] [data-plane]', 'data-slice'), '120');
 
+    step('the flat views: zooming is about the pointer, Shift and drag pans, + and - zoom');
+    const slicesAt = async (point) => {
+      await page.mouse.click(...point);
+      await sleep(250);
+      return [await h.attr('[data-pane=sagittal] [data-plane]', 'data-slice'), await h.attr('[data-pane=coronal] [data-plane]', 'data-slice')];
+    };
+    const there = axial.at(72.25, 22.25);
+    const named = await slicesAt(there);
+    await slicesAt(axial.at(30.25, 60.25));
+    await page.mouse.move(...there);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel({ deltaY: -100 });
+    await page.mouse.wheel({ deltaY: -100 });
+    await page.keyboard.up('Control');
+    await sleep(300);
+    assert.deepEqual(await slicesAt(there), named, 'Ctrl + wheel did not zoom about the pointer');
+    const slid = [there[0] + 40, there[1] + 25];
+    await page.keyboard.down('Shift');
+    await page.mouse.move(...there);
+    await page.mouse.down();
+    await page.mouse.move(...slid, { steps: 5 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    assert.deepEqual(await slicesAt(slid), named, 'Shift + drag did not carry the picture with the pointer');
+    const aside = [slid[0] + 60, slid[1]];
+    const beside = await slicesAt(aside);
+    await page.mouse.move(...slid);
+    await page.keyboard.press('Equal');
+    await sleep(250);
+    assert.notDeepEqual(await slicesAt(aside), beside, '= did not zoom in');
+    await page.mouse.move(...slid);
+    await page.keyboard.press('Minus');
+    await sleep(250);
+    assert.deepEqual(await slicesAt(aside), beside, '- did not undo =');
+    await page.keyboard.press('r');
+    await sleep(300);
+    assert.deepEqual(await slicesAt(axial.at(30.25, 60.25)), ['60', '120'], 'reset did not bring the flat view back');
+
     step('measure a distance and an angle');
     await h.click('[data-testid=tool-distance]');
     await h.drag(axial.at(30, 50), axial.at(70, 50));
@@ -1237,6 +1312,46 @@ async function main() {
     await sleep(500);
     const off = apart(await onScan(tips[0]), home);
     assert.ok(off < 1, `reset left the view ${off.toFixed(1)} px away`);
+
+    step('the 3D view: dragging goes exactly as far as the pointer, the wheel zooms about the pointer, = and - zoom');
+    const spot0 = await onScan(tips[0]);
+    const across = apart(spot0, await onScan(tips[2]));
+    const dragWith = async (button, by, shift = false) => {
+      if (shift) await page.keyboard.down('Shift');
+      await page.mouse.move(...middle);
+      await page.mouse.down({ button });
+      await page.mouse.move(middle[0] + by[0], middle[1] + by[1], { steps: 6 });
+      await page.mouse.up({ button });
+      if (shift) await page.keyboard.up('Shift');
+      await sleep(200);
+    };
+    let moved = [0, 0];
+    for (const [button, by, shift] of [['right', [120, 70]], ['left', [-60, -40], true], ['middle', [30, 0]]]) {
+      await dragWith(button, by, shift);
+      moved = [moved[0] + by[0], moved[1] + by[1]];
+      const now = await onScan(tips[0]);
+      assert.ok(apart(now, [spot0[0] + moved[0], spot0[1] + moved[1]]) < 1.5, `${shift ? 'shift + ' : ''}${button} button: dragged to ${moved}, the scan went ${(now[0] - spot0[0]).toFixed(1)},${(now[1] - spot0[1]).toFixed(1)}`);
+    }
+    assert.ok(Math.abs(apart(await onScan(tips[0]), await onScan(tips[2])) - across) < 1.5, 'moving turned or zoomed the picture');
+    assert.equal((await labels()).length, 0, 'moving placed a point');
+    const anchor = await onScan(tips[1]);
+    const gap = async () => apart(await onScan(tips[0]), await onScan(tips[1]));
+    const wide = await gap();
+    await page.mouse.move(...anchor);
+    await page.mouse.wheel({ deltaY: -100 });
+    await sleep(300);
+    assert.ok(apart(await onScan(tips[1]), anchor) < 1.5, 'the point under the pointer moved while zooming');
+    const grew = (await gap()) / wide;
+    assert.ok(grew > 1.12 && grew < 1.25, `one notch of the wheel zoomed by ${grew.toFixed(3)}`);
+    await page.keyboard.press('Equal');
+    await sleep(200);
+    const keyed = (await gap()) / wide / grew;
+    assert.ok(Math.abs(keyed - 1.25) < 0.03, `= zoomed by ${keyed.toFixed(3)}`);
+    await page.keyboard.press('Minus');
+    await sleep(200);
+    assert.ok(Math.abs((await gap()) / wide / grew - 1) < 0.03, '- did not undo =');
+    await h.click('[data-testid=reset]');
+    await sleep(400);
 
     step('place the scan on the CT by matching three points, then fine-tune');
     await h.click('[data-testid=align-button]');

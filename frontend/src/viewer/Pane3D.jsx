@@ -17,6 +17,7 @@ import { saveBlob, safeName } from '../lib/saveFile';
 import { isTouchDevice } from '../lib/platform';
 import { angleDeg, formatMm } from '../core/measure';
 import { distance } from '../core/vec';
+import { zoomKey } from '../core/navigate';
 
 const VIEW_NAMES = ['front', 'back', 'left', 'right', 'top', 'bottom'];
 const TAP_MOVE = 6;
@@ -262,6 +263,21 @@ export default function Pane3D({ showVolume = false, meshPaths = [], placed = tr
       window.removeEventListener('pointerup', up, true);
     };
   }, [onPick, measuring, tool, spaceId, only, setPlacing]);
+
+  // + and - zoom, in the view under the pointer (or the only one on screen).
+  useEffect(() => {
+    const onKey = (e) => {
+      const factor = zoomKey(e.key);
+      const api = scene.current;
+      if (factor === 1 || !api || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || document.querySelector('[role=dialog]')) return;
+      const inGrid = !!api.element.closest('[data-pane]');
+      if (!api.element.offsetParent || !(api.element.matches(':hover') || !inGrid || useViewer.getState().layout === '3d')) return;
+      api.zoomBy(factor);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const snapshot = useCallback(async () => {
     const blob = await scene.current?.snapshot();
