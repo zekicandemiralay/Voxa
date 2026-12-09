@@ -960,21 +960,29 @@ async function toothFinder(browser, server, watch, downloads) {
   // choice to show teeth in front of everything brings them all back.
   const numbersShown = () => page.$$eval('[data-testid^=ai-label-]', (list) => list.length);
   const lookFrom = (name) => page.evaluate((view) => document.querySelector('[data-testid=pane3d] > div').voxaScene.setView(view), name);
-  const fromFront = await numbersShown();
+  // Which numbers the scan hides is worked out a little after each drawing, and a slow machine
+  // draws slowly: wait for the answer rather than for a fixed time.
+  const numbersBecome = async (ok, what) => {
+    const deadline = Date.now() + 40000;
+    let n = await numbersShown();
+    while (!ok(n) && Date.now() < deadline) {
+      await sleep(200);
+      n = await numbersShown();
+    }
+    assert.ok(ok(n), `${what}: ${n} numbers are shown`);
+    return n;
+  };
+  await numbersBecome((n) => n === 28, 'from the front the scan hides no tooth');
   await lookFrom('back');
-  await sleep(700);
-  const fromBack = await numbersShown();
+  const fromBack = await numbersBecome((n) => n < 28, 'from behind the scan hides some teeth');
+  assert.ok(fromBack > 0, 'from behind no number is shown');
   await h.shot('43b-ai-from-behind');
   await h.click('[data-testid=ai-through]');
-  await sleep(700);
-  const through = await numbersShown();
+  await numbersBecome((n) => n === 28, 'showing teeth in front of the scan leaves a number out');
   await h.shot('43c-ai-through');
-  assert.equal(through, fromFront, 'showing teeth in front of the scan leaves a number out');
-  assert.ok(fromBack > 0 && fromBack < through, `from behind ${fromBack} of ${through} numbers are shown: the scan hides some teeth`);
   await h.click('[data-testid=ai-through]');
   await lookFrom('front');
-  await sleep(500);
-  assert.equal(await numbersShown(), fromFront);
+  await numbersBecome((n) => n === 28, 'back in front, the scan hides no tooth');
   await h.click('[data-testid=layout-quad]');
   await sleep(700);
   await h.shot('44-ai-outlines');

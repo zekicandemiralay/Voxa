@@ -34,7 +34,13 @@ jobs:
 
       - name: Browser tests (the viewer, on an invented case)
         working-directory: e2e
-        run: npm test
+        run: |
+          status=0
+          npm test > /tmp/browser.log 2>&1 || status=$?
+          cat /tmp/browser.log
+          # The job log needs a sign-in to read; an annotation does not.
+          if [ "$status" -ne 0 ]; then echo "::error title=Browser tests::$(tail -c 1800 /tmp/browser.log | paste -sd '|' -)"; fi
+          exit "$status"
 
       - name: Browser tests (two devices and the real server)
         working-directory: e2e
